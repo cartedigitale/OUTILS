@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Générateur de cartes NFC</title>
+<style>
+  :root {
+    --bg: #0b0b0c; --panel: #151517; --line: #2a2a2e; --text: #f4f4f5;
+    --muted: #9a9aa2; --field: #0f0f11; --danger: #ff8080; --ok: #7ddc9f;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .page {
+    max-width: 1120px; margin: 0 auto; padding: 28px 20px 48px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; align-items: start;
+  }
+  header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  h1 { font-size: 22px; letter-spacing: -.3px; }
+  header p { color: var(--muted); font-size: 13px; }
+
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+  h2 { font-size: 13px; font-weight: 650; margin-bottom: 14px; }
+  .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .row + .row, .row + .field, .field + .row, .field + .field, .check + .field { margin-top: 12px; }
+  .row.zip { grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr); }
+  label.field-label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 5px; }
+  input[type=text], input[type=tel], input[type=email], input[type=password] {
+    width: 100%; padding: 10px 12px; font: inherit; color: var(--text);
+    background: var(--field); border: 1px solid var(--line); border-radius: 9px;
+  }
+  input:focus-visible, button:focus-visible, .drop:focus-within { outline: 2px solid #fff; outline-offset: 1px; }
+  input::placeholder { color: #5e5e66; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--muted); font-size: 13px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+  .drop {
+    display: block; padding: 26px 16px; text-align: center; color: var(--muted);
+    border: 1px dashed #47474e; border-radius: 10px; cursor: pointer;
+  }
+  .drop.over { border-color: #fff; color: var(--text); }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .crop { display: none; grid-template-columns: 180px minmax(0, 1fr); gap: 18px; align-items: center; }
+  .crop.on { display: grid; }
+  #cropCanvas { width: 180px; height: 180px; border-radius: 50%; cursor: grab; touch-action: none; display: block; }
+  #cropCanvas:active { cursor: grabbing; }
+  input[type=range] { width: 100%; accent-color: #fff; }
+
+  button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); padding: 9px 14px; }
+  button:hover { background: rgba(255,255,255,.07); }
+  button.primary { width: 100%; padding: 15px; background: #fff; color: #080808; border: 0; font-weight: 700; font-size: 15px; }
+  button.primary:hover { background: #e4e4e7; }
+  button.secondary { width: 100%; margin-top: 8px; color: var(--muted); }
+  button:disabled { opacity: .5; cursor: wait; }
+  a { color: inherit; }
+  #pubLog { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  #pubLog:empty { display: none; }
+
+  #errors { color: var(--danger); font-size: 13px; margin-bottom: 10px; }
+  #errors:empty { display: none; }
+  #errors ul { padding-left: 18px; }
+  #next { display: none; margin-top: 14px; }
+  #next.on { display: block; }
+  #next h2 { color: var(--ok); }
+  #next ol { padding-left: 18px; }
+  #next li + li { margin-top: 8px; }
+  code { font: 12.5px ui-monospace, Consolas, monospace; background: var(--field); padding: 1px 5px; border-radius: 5px; }
+  .copy { display: flex; gap: 8px; margin-top: 6px; }
+
+  aside { position: sticky; top: 20px; }
+  aside h2 { color: var(--muted); font-weight: 500; text-align: center; margin-bottom: 10px; }
+  .phone { width: 390px; max-width: 100%; margin: 0 auto; padding: 8px; background: #000; border: 1px solid #333; border-radius: 42px; }
+  #preview { display: block; width: 100%; height: min(760px, calc(100vh - 90px)); border: 0; border-radius: 34px; background: #050505; }
+
+  @media (max-width: 920px) {
+    .page { grid-template-columns: minmax(0, 1fr); }
+    aside { position: static; order: 3; }
+  }
+  @media (max-width: 520px) {
+    .row, .row.zip { grid-template-columns: minmax(0, 1fr); }
+    .crop { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div>
+      <h1>Générateur de cartes NFC</h1>
+      <p>Remplis la fiche, publie la carte, puis écris son lien sur le tag NFC.</p>
+    </div>
+    <button type="button" id="reset">Nouvelle carte</button>
+  </header>
+
+  <main>
+    <section>
+      <h2>Identité</h2>
+      <div class="row">
+        <div><label class="field-label" for="first">Prénom *</label><input type="text" id="first" autocomplete="off"></div>
+        <div><label class="field-label" for="last">Nom *</label><input type="text" id="last" autocomplete="off"></div>
+      </div>
+      <div class="field"><label class="field-label" for="org">Entreprise ou activité</label><input type="text" id="org" placeholder="R BARBER" autocomplete="off"></div>
+    </section>
+
+    <section>
+      <h2>Photo *</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*">
+        Dépose une photo ici ou clique pour la choisir
+      </label>
+      <div class="crop" id="crop">
+        <canvas id="cropCanvas" width="480" height="480" aria-label="Recadrage de la photo"></canvas>
+        <div>
+          <label class="field-label" for="zoom">Zoom</label>
+          <input type="range" id="zoom" min="1" max="4" step="0.01" value="1">
+          <p class="hint">Fais glisser la photo pour centrer le visage.</p>
+          <p style="margin-top:12px"><button type="button" id="changePhoto">Changer la photo</button></p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Coordonnées</h2>
+      <div class="row">
+        <div><label class="field-label" for="phone">Téléphone *</label><input type="tel" id="phone" placeholder="07 51 19 94 33" autocomplete="off"></div>
+        <div><label class="field-label" for="whatsapp">WhatsApp</label><input type="tel" id="whatsapp" placeholder="Même numéro" autocomplete="off"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="useWhatsapp" checked> Afficher le bouton WhatsApp</label>
+      <div class="field"><label class="field-label" for="email">E-mail</label><input type="email" id="email" autocomplete="off"></div>
+    </section>
+
+    <section>
+      <h2>Adresse</h2>
+      <div class="field"><label class="field-label" for="street">Rue</label><input type="text" id="street" placeholder="3 Bis Rue Georges Lassalle" autocomplete="off"></div>
+      <div class="row zip">
+        <div><label class="field-label" for="zip">Code postal</label><input type="text" id="zip" autocomplete="off"></div>
+        <div><label class="field-label" for="city">Ville</label><input type="text" id="city" autocomplete="off"></div>
+        <div><label class="field-label" for="country">Pays</label><input type="text" id="country" value="France" autocomplete="off"></div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="gps">Coordonnées GPS ou lien Google Maps</label>
+        <input type="text" id="gps" placeholder="43.2333, 0.0738" autocomplete="off">
+        <p class="hint">Facultatif. Si rempli, le bouton Maps pointe ici plutôt que sur l'adresse.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Réseaux et site</h2>
+      <div class="row">
+        <div><label class="field-label" for="instagram">Instagram</label><input type="text" id="instagram" placeholder="@pseudo ou lien" autocomplete="off"></div>
+        <div><label class="field-label" for="facebook">Facebook</label><input type="text" id="facebook" placeholder="pseudo ou lien" autocomplete="off"></div>
+      </div>
+      <div class="row">
+        <div><label class="field-label" for="tiktok">TikTok</label><input type="text" id="tiktok" placeholder="@pseudo ou lien" autocomplete="off"></div>
+        <div><label class="field-label" for="linkedin">LinkedIn</label><input type="text" id="linkedin" placeholder="pseudo ou lien" autocomplete="off"></div>
+      </div>
+      <div class="field"><label class="field-label" for="website">Site web</label><input type="text" id="website" placeholder="www.exemple.fr" autocomplete="off"></div>
+    </section>
+
+    <section>
+      <h2>Publication</h2>
+      <div class="row">
+        <div><label class="field-label" for="base">Adresse de ton hébergement</label><input type="text" id="base" autocomplete="off"></div>
+        <div><label class="field-label" for="slug">Nom du dossier de la carte</label><input type="text" id="slug" autocomplete="off"></div>
+      </div>
+      <p class="hint" id="urlHint"></p>
+      <label class="check"><input type="checkbox" id="vcardPhoto" checked> Mettre la photo dans la fiche contact</label>
+      <div class="field" style="margin-top:12px">
+        <label class="field-label" for="token">Jeton GitHub (pour publier en un clic)</label>
+        <input type="password" id="token" autocomplete="off" spellcheck="false">
+        <p class="hint">
+          <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Créer un jeton</a>
+          en étant connecté au compte de l'hébergement :
+          accès à tous les dépôts, avec Administration, Contents et Pages en lecture et écriture.
+          Le jeton ne sert qu'à parler à GitHub, il n'est jamais écrit dans la carte.
+        </p>
+      </div>
+      <label class="check"><input type="checkbox" id="keepToken"> Retenir le jeton sur cet ordinateur</label>
+    </section>
+
+    <div id="errors" role="alert"></div>
+    <button type="button" class="primary" id="publish">Publier sur GitHub</button>
+    <button type="button" class="secondary" id="download">Télécharger le ZIP à la place</button>
+    <div id="pubLog" role="status" aria-live="polite"></div>
+
+    <section id="next">
+      <h2 id="nextTitle"></h2>
+      <ol>
+        <li id="nextZipStep">Décompresse <code id="nextZip"></code>.</li>
+        <li id="nextHost"></li>
+        <li>
+          Écris cette adresse sur le tag avec NFC Tools (Écrire, Ajouter un enregistrement, URL) :
+          <div class="copy"><input type="text" id="finalUrl" readonly><button type="button" id="copy">Copier</button></div>
+        </li>
+      </ol>
+    </section>
+  </main>
+
+  <aside>
+    <h2>Aperçu</h2>
+    <div class="phone"><iframe id="preview" sandbox title="Aperçu de la carte"></iframe></div>
+  </aside>
+</div>
+
+<script>
+/* ---------- Utilitaires ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const vEsc = s => String(s).replace(/\\/g, '\\\\').replace(/,/g, '\\,').replace(/;/g, '\\;').replace(/\r?\n/g, '\\n');
+const ascii = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const fileSafe = s => ascii(s).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const slugify = s => fileSafe(s).toLowerCase();
+
+function normPhone(v) {
+  let s = v.replace(/[^\d+]/g, '');
+  if (s.startsWith('00')) s = '+' + s.slice(2);
+  else if (/^0\d{9}$/.test(s)) s = '+33' + s.slice(1);
+  else if (s && !s.startsWith('+')) s = '+' + s;
+  return s.replace(/^\+330/, '+33');
+}
+function fmtPhone(p) {
+  const m = p.match(/^\+33(\d)(\d{2})(\d{2})(\d{2})(\d{2})$/);
+  return m ? `+33 ${m[1]} ${m[2]} ${m[3]} ${m[4]} ${m[5]}` : p;
+}
+const phoneOk = p => (p.startsWith('+33') ? /^\+33\d{9}$/ : /^\+\d{8,15}$/).test(p);
+
+const SOCIAL = {
+  instagram: { label: 'Instagram', host: 'instagram.com', url: h => `https://www.instagram.com/${h}/` },
+  facebook:  { label: 'Facebook',  host: 'facebook.com',  url: h => `https://www.facebook.com/${h}` },
+  tiktok:    { label: 'TikTok',    host: 'tiktok.com',    url: h => `https://www.tiktok.com/@${h}` },
+  linkedin:  { label: 'LinkedIn',  host: 'linkedin.com',  url: h => `https://www.linkedin.com/in/${h}/` },
+};
+function socialUrl(key, v) {
+  if (!v) return '';
+  if (/^https?:\/\//i.test(v)) return v;
+  if (v.toLowerCase().includes(SOCIAL[key].host)) return 'https://' + v.replace(/^\/+/, '');
+  return SOCIAL[key].url(encodeURIComponent(v.replace(/^@/, '')));
+}
+const parseGps = v => {
+  const m = v.match(/(-?\d{1,3}\.\d+)\s*(?:,|%2C|\s)\s*(-?\d{1,3}\.\d+)/i);
+  return m ? `${m[1]},${m[2]}` : '';
+};
+
+/* ---------- Lecture du formulaire ---------- */
+function read() {
+  const v = id => $(id).value.trim();
+  const first = v('first'), last = v('last'), org = v('org');
+  const street = v('street'), zip = v('zip'), city = v('city'), country = v('country');
+  const name = `${first} ${last}`.trim();
+  const phone = normPhone(v('phone'));
+  const gpsRaw = v('gps'), gps = parseGps(gpsRaw);
+
+  const cityLine = [zip, city].filter(Boolean).join(' ');
+  let mapsQuery = '';
+  if (gps) mapsQuery = gps;
+  else if (street) mapsQuery = [street, cityLine].filter(Boolean).join(', ');
+  else if (cityLine) mapsQuery = [cityLine, country].filter(Boolean).join(', ');
+  const maps = mapsQuery ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapsQuery) : '';
+
+  let website = v('website');
+  if (website && !/^https?:\/\//i.test(website)) website = 'https://' + website;
+
+  const base = v('base'), slug = v('slug');
+  const baseUrl = base ? (/^https?:\/\//i.test(base) ? base : 'https://' + base).replace(/\/*$/, '/') : '';
+  const url = baseUrl ? baseUrl + (slug ? slug + '/' : '') : '';
+
+  return {
+    first, last, name, org, street, zip, city, country, cityLine, phone, gps, gpsRaw, maps,
+    whatsapp: $('useWhatsapp').checked ? (v('whatsapp') ? normPhone(v('whatsapp')) : phone) : '',
+    email: v('email'), website, url, slug,
+    instagram: socialUrl('instagram', v('instagram')),
+    facebook: socialUrl('facebook', v('facebook')),
+    tiktok: socialUrl('tiktok', v('tiktok')),
+    linkedin: socialUrl('linkedin', v('linkedin')),
+    fileName: fileSafe([name, org].filter(Boolean).join(' ')) || 'contact',
+  };
+}
+
+function validate(d) {
+  const e = [];
+  if (!d.first) e.push('Le prénom est obligatoire.');
+  if (!d.last) e.push('Le nom est obligatoire.');
+  if (!d.phone) e.push('Le téléphone est obligatoire.');
+  else if (!phoneOk(d.phone)) e.push('Le numéro de téléphone semble incorrect.');
+  if (d.whatsapp && d.whatsapp !== d.phone && !phoneOk(d.whatsapp)) e.push('Le numéro WhatsApp semble incorrect.');
+  if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) e.push("L'e-mail semble incorrect.");
+  if (d.gpsRaw && !d.gps) e.push('Coordonnées GPS non reconnues (format attendu : 43.2333, 0.0738).');
+  if (d.url && !d.slug) e.push('Indique le nom du dossier de la carte.');
+  if (!photo.img) e.push('Ajoute une photo.');
+  return e;
+}
+
+/* ---------- vCard ---------- */
+function buildVcard(d, photoB64) {
+  const L = ['BEGIN:VCARD', 'VERSION:3.0', `N:${vEsc(d.last)};${vEsc(d.first)};;;`, `FN:${vEsc(d.name)}`];
+  if (d.org) L.push(`ORG:${vEsc(d.org)}`);
+  L.push(`TEL;TYPE=CELL:${d.phone}`);
+  if (d.email) L.push(`EMAIL;TYPE=INTERNET:${d.email}`);
+  if (d.street) {
+    L.push(`ADR;TYPE=WORK:;;${vEsc(d.street)};${vEsc(d.city)};;${vEsc(d.zip)};${vEsc(d.country)}`);
+    L.push(`LABEL;TYPE=WORK:${[d.street, d.cityLine, d.country].filter(Boolean).map(vEsc).join('\\n')}`);
+  }
+  if (d.url) L.push(`URL:${d.url}`);
+  if (d.website) L.push(`URL;TYPE=Site web:${d.website}`);
+  for (const key of Object.keys(SOCIAL)) {
+    if (!d[key]) continue;
+    L.push(`X-SOCIALPROFILE;TYPE=${key}:${d[key]}`);
+    L.push(`URL;TYPE=${SOCIAL[key].label}:${d[key]}`);
+  }
+  if (d.maps) L.push(`URL;TYPE=Google Maps:${d.maps}`);
+  if (photoB64) {
+    // Le base64 doit être replié à 75 caractères, sinon certains téléphones ignorent la photo.
+    const head = `PHOTO;ENCODING=b;TYPE=JPEG:${photoB64}`;
+    L.push(head.match(/.{1,74}/g).join('\r\n '));
+  }
+  L.push('END:VCARD');
+  return L.join('\r\n') + '\r\n';
+}
+
+/* ---------- Page de la carte ---------- */
+const SVG = {
+  instagram: `<rect x="3" y="3" width="18" height="18" rx="5" ry="5" fill="none" stroke="currentColor" stroke-width="2"/>
+            <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/>
+            <circle cx="17.5" cy="6.5" r="1.2" fill="currentColor"/>`,
+  facebook: `<path d="M16.5 3.5H15a3.5 3.5 0 0 0-3.5 3.5v14M7.5 11.5h8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`,
+  tiktok: `<path d="M14 3v12a4 4 0 1 1-4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M14 3c.3 3 2.2 4.9 5.2 5.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
+  linkedin: `<rect x="3" y="3" width="18" height="18" rx="4" ry="4" fill="none" stroke="currentColor" stroke-width="2"/>
+            <circle cx="8" cy="8" r="1.2" fill="currentColor"/>
+            <path d="M8 11v6M12 17v-6M12 13.8c0-3.4 5-3.6 5 0V17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
+};
+const emoji = c => `<span class="icon" aria-hidden="true">${c}</span>`;
+const svgIcon = key => `<span class="icon" aria-hidden="true">
+          <svg class="social-svg" viewBox="0 0 24 24">
+            ${SVG[key]}
+          </svg>
+        </span>`;
+
+function buildLinks(d) {
+  const who = esc(d.name);
+  const links = [{ href: `tel:${d.phone}`, aria: `Appeler ${who}`, icon: emoji('📞'), label: 'Appeler' }];
+  if (d.whatsapp) links.push({ href: `https://wa.me/${d.whatsapp.slice(1)}`, ext: true, aria: `Contacter ${who} sur WhatsApp`, icon: emoji('💬'), label: 'WhatsApp' });
+  if (d.maps) links.push({
+    href: esc(d.maps), ext: true, icon: emoji('📍'),
+    aria: d.street ? `Ouvrir l'adresse de ${esc(d.org || d.name)} dans Google Maps` : 'Ouvrir la localisation dans Google Maps',
+    label: d.street ? 'Itinéraire' : 'Google Maps',
+  });
+  for (const key of Object.keys(SOCIAL)) {
+    if (d[key]) links.push({ href: esc(d[key]), ext: true, aria: `Ouvrir le profil ${SOCIAL[key].label} de ${who}`, icon: svgIcon(key), label: SOCIAL[key].label });
+  }
+  if (d.email) links.push({ href: `mailto:${esc(d.email)}`, aria: `Envoyer un e-mail à ${who}`, icon: emoji('✉️'), label: 'E-mail' });
+  if (d.website) links.push({ href: esc(d.website), ext: true, aria: `Ouvrir le site de ${esc(d.org || d.name)}`, icon: emoji('🌐'), label: 'Site web' });
+
+  // Nombre impair de boutons : le dernier prend toute la largeur, comme sur R BARBER.
+  return links.map((l, i) => {
+    const full = links.length % 2 === 1 && i === links.length - 1;
+    const ext = l.ext ? `\n         target="_blank"\n         rel="noopener noreferrer"` : '';
+    return `      <a class="link${full ? ' full' : ''}"
+         href="${l.href}"${ext}
+         aria-label="${l.aria}">
+        ${l.icon}
+        ${l.label}
+      </a>`;
+  }).join('\n\n');
+}
+
+function buildHtml(d, photoSrc) {
+  const name = esc(d.name || 'Prénom Nom'), org = esc(d.org);
+  const title = org ? `${name} | ${org}` : name;
+  const desc = `Carte de contact digitale de ${name}${org ? ' - ' + org : ''}`;
+  const ogDesc = org && d.city ? `${org} - ${esc(d.city)}` : desc;
+  const og = d.url ? `
+  <meta property="og:url" content="${esc(d.url)}">
+  <meta property="og:image" content="${esc(d.url)}photo.jpg">` : '';
+
+  let location = '';
+  if (d.street) location = `📍 ${esc(d.street)}${d.cityLine ? `<br>\n      ${esc(d.cityLine)}` : ''}`;
+  else if (d.cityLine) location = `📍 ${esc([d.cityLine, d.country].filter(Boolean).join(', '))}`;
+
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080808">
+  <meta name="description" content="${desc}">
+  <meta name="format-detection" content="telephone=no">
+
+  <meta property="og:title" content="${title}">
+  <meta property="og:description" content="${ogDesc}">
+  <meta property="og:type" content="website">${og}
+
+  <title>${org ? title : name + ' | Contact'}</title>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html { background: #050505; }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(circle at 50% 8%, #292929 0%, #111 36%, #050505 72%);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding:
+        max(25px, env(safe-area-inset-top))
+        max(25px, env(safe-area-inset-right))
+        max(25px, env(safe-area-inset-bottom))
+        max(25px, env(safe-area-inset-left));
+    }
+
+    a { -webkit-tap-highlight-color: transparent; }
+
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: linear-gradient(145deg, rgba(255,255,255,.09), rgba(255,255,255,.025));
+      backdrop-filter: blur(25px);
+      -webkit-backdrop-filter: blur(25px);
+      border: 1px solid rgba(255,255,255,.13);
+      border-radius: 30px;
+      padding: 38px 25px 25px;
+      text-align: center;
+      box-shadow: 0 30px 100px rgba(0,0,0,.65);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: "";
+      position: absolute;
+      width: 230px;
+      height: 230px;
+      background: rgba(255,255,255,.06);
+      filter: blur(75px);
+      top: -110px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .photo-wrapper {
+      width: 128px;
+      height: 128px;
+      margin: auto;
+      border-radius: 50%;
+      padding: 3px;
+      background: linear-gradient(135deg, #fff, #777);
+      position: relative;
+      z-index: 2;
+      box-shadow: 0 15px 35px rgba(0,0,0,.45);
+    }
+
+    .photo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 50%;
+      display: block;
+    }
+
+    h1 {
+      margin-top: 22px;
+      font-size: 27px;
+      letter-spacing: -.5px;
+      font-weight: 750;
+      position: relative;
+      z-index: 1;
+    }
+
+    .business {
+      margin-top: 7px;
+      font-size: 13px;
+      letter-spacing: 3px;
+      font-weight: 800;
+      color: #d8d8d8;
+      position: relative;
+      z-index: 1;
+    }
+
+    .location {
+      margin-top: 13px;
+      color: #9a9a9a;
+      font-size: 12.5px;
+      line-height: 1.45;
+      position: relative;
+      z-index: 1;
+    }
+
+    .contact-button {
+      width: 100%;
+      margin-top: 27px;
+      padding: 17px 20px;
+      display: block;
+      text-decoration: none;
+      background: #fff;
+      color: #080808;
+      border-radius: 16px;
+      font-size: 15px;
+      font-weight: 750;
+      transition: .2s ease;
+      box-shadow: 0 12px 30px rgba(0,0,0,.3);
+      position: relative;
+      z-index: 1;
+    }
+
+    .contact-button:hover { transform: translateY(-2px); }
+    .contact-button:active { transform: scale(.98); }
+
+    .links {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .link {
+      text-decoration: none;
+      color: #fff;
+      background: rgba(255,255,255,.065);
+      border: 1px solid rgba(255,255,255,.09);
+      padding: 16px 6px;
+      border-radius: 16px;
+      font-size: 12px;
+      transition: .2s ease;
+    }
+
+    .link.full {
+      grid-column: 1 / -1;
+    }
+
+    .link:hover {
+      background: rgba(255,255,255,.12);
+      transform: translateY(-2px);
+    }
+
+    .link:active { transform: scale(.98); }
+
+    .contact-button:focus-visible,
+    .link:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 3px;
+    }
+
+    .icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 27px;
+      font-size: 23px;
+      margin-bottom: 7px;
+      font-weight: 800;
+    }
+
+    .social-svg {
+      width: 25px;
+      height: 25px;
+      display: block;
+    }
+
+    .number {
+      margin-top: 20px;
+      font-size: 13px;
+      color: #9a9a9a;
+      position: relative;
+      z-index: 1;
+    }
+
+    footer {
+      margin-top: 24px;
+      color: #626262;
+      font-size: 9px;
+      letter-spacing: 2px;
+      position: relative;
+      z-index: 1;
+    }
+
+    @media (max-width: 400px) {
+      body {
+        padding:
+          max(15px, env(safe-area-inset-top))
+          max(15px, env(safe-area-inset-right))
+          max(15px, env(safe-area-inset-bottom))
+          max(15px, env(safe-area-inset-left));
+      }
+
+      .card { padding: 32px 18px 22px; }
+      h1 { font-size: 24px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .contact-button, .link { transition: none; }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="card">
+
+    <div class="photo-wrapper">
+      <img class="photo" src="${esc(photoSrc)}" alt="${name}">
+    </div>
+
+    <h1>${name}</h1>
+${org ? `\n    <div class="business">${org}</div>\n` : ''}${location ? `\n    <div class="location">\n      ${location}\n    </div>\n` : ''}
+    <a class="contact-button" href="contact.vcf" download="${esc(d.fileName)}.vcf">
+      ＋ Ajouter aux contacts
+    </a>
+
+    <div class="links">
+
+${buildLinks(d)}
+
+    </div>
+
+    <div class="number">
+      ${esc(fmtPhone(d.phone))}
+    </div>
+
+    <footer>
+      ${org ? org.toUpperCase() + ' • ' : ''}DIGITAL BUSINESS CARD
+    </footer>
+
+  </main>
+</body>
+</html>
+`;
+}
+
+/* ---------- ZIP (sans compression : le JPEG est déjà compressé) ---------- */
+const CRC_TABLE = new Uint32Array(256).map((_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(bytes) {
+  let c = ~0;
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 255] ^ (c >>> 8);
+  return ~c >>> 0;
+}
+function makeZip(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  const now = new Date();
+  const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const pack = (...fields) => { // [valeur, taille en octets]
+    const out = new DataView(new ArrayBuffer(fields.reduce((n, f) => n + f[1], 0)));
+    let i = 0;
+    for (const [val, size] of fields) { size === 2 ? out.setUint16(i, val, true) : out.setUint32(i, val, true); i += size; }
+    return new Uint8Array(out.buffer);
+  };
+  let offset = 0;
+  for (const { name, data } of files) {
+    const n = enc.encode(name), crc = crc32(data);
+    const common = [[0x0800, 2], [0, 2], [time, 2], [date, 2], [crc, 4], [data.length, 4], [data.length, 4], [n.length, 2], [0, 2]];
+    const local = pack([0x04034b50, 4], [20, 2], ...common);
+    parts.push(local, n, data);
+    central.push(pack([0x02014b50, 4], [20, 2], [20, 2], ...common, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]), n);
+    offset += local.length + n.length + data.length;
+  }
+  const cdSize = central.reduce((s, c) => s + c.length, 0);
+  const end = pack([0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [cdSize, 4], [offset, 4], [0, 2]);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+
+/* ---------- Photo : recadrage carré ---------- */
+const photo = { img: null, cx: .5, cy: .5, zoom: 1 };
+const cropCanvas = $('cropCanvas');
+
+function cropBox() {
+  const { img, cx, cy, zoom } = photo;
+  const iw = img.naturalWidth, ih = img.naturalHeight, side = Math.min(iw, ih) / zoom;
+  const sx = Math.min(Math.max(cx * iw - side / 2, 0), iw - side);
+  const sy = Math.min(Math.max(cy * ih - side / 2, 0), ih - side);
+  photo.cx = (sx + side / 2) / iw;
+  photo.cy = (sy + side / 2) / ih;
+  return { sx, sy, side };
+}
+function exportPhoto(size, quality) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; // PNG transparent : fond blanc plutôt que noir
+  ctx.fillRect(0, 0, size, size);
+  const { sx, sy, side } = cropBox();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(photo.img, sx, sy, side, side, 0, 0, size, size);
+  return c.toDataURL('image/jpeg', quality);
+}
+function drawCrop() {
+  const { sx, sy, side } = cropBox();
+  const ctx = cropCanvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(photo.img, sx, sy, side, side, 0, 0, cropCanvas.width, cropCanvas.height);
+}
+function loadPhoto(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    const iw = img.naturalWidth, ih = img.naturalHeight, side = Math.min(iw, ih);
+    photo.img = img; photo.zoom = 1; photo.cx = .5;
+    photo.cy = (.2 * (ih - side) + side / 2) / ih; // Portrait : on part du haut, là où est le visage
+    $('zoom').value = 1;
+    $('drop').style.display = 'none';
+    $('crop').classList.add('on');
+    drawCrop(); refresh();
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    showErrors(['Image illisible. Les photos HEIC de l\'iPhone doivent être converties en JPEG.']);
+  };
+  img.src = url;
+}
+
+$('file').addEventListener('change', e => { loadPhoto(e.target.files[0]); e.target.value = ''; });
+$('changePhoto').addEventListener('click', () => $('file').click());
+$('zoom').addEventListener('input', e => { photo.zoom = +e.target.value; drawCrop(); refresh(); });
+for (const t of ['dragenter', 'dragover']) $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.add('over'); });
+for (const t of ['dragleave', 'drop']) $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.remove('over'); });
+$('drop').addEventListener('drop', e => loadPhoto(e.dataTransfer.files[0]));
+
+let drag = null;
+cropCanvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cropCanvas.setPointerCapture(e.pointerId); });
+cropCanvas.addEventListener('pointermove', e => {
+  if (!drag || !photo.img) return;
+  const { side } = cropBox();
+  const px = side / cropCanvas.clientWidth; // pixels image par pixel écran
+  photo.cx -= (e.clientX - drag.x) * px / photo.img.naturalWidth;
+  photo.cy -= (e.clientY - drag.y) * px / photo.img.naturalHeight;
+  drag = { x: e.clientX, y: e.clientY };
+  drawCrop(); refresh();
+});
+cropCanvas.addEventListener('pointerup', () => { drag = null; });
+
+/* ---------- Aperçu ---------- */
+function placeholder(d) {
+  const initials = ((d.first[0] || '') + (d.last[0] || '')).toUpperCase() || '?';
+  return 'data:image/svg+xml,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#333"/><text x="50" y="62" text-anchor="middle" font-family="sans-serif" font-size="32" fill="#aaa">${esc(initials)}</text></svg>`);
+}
+let timer;
+function refresh() {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    const d = read();
+    $('urlHint').textContent = d.url ? `Adresse de la carte : ${d.url} (les majuscules comptent)` : '';
+    const src = photo.img ? exportPhoto(384, .85) : placeholder(d);
+    // Dans l'aperçu, les boutons sont inertes : ils n'ont rien à ouvrir tant que la carte n'est pas en ligne.
+    $('preview').srcdoc = buildHtml(d, src).replace('</head>', '<style>a{pointer-events:none}html{color-scheme:dark}</style></head>');
+  }, 120);
+}
+
+/* ---------- Téléchargement ---------- */
+function showErrors(list) {
+  $('errors').innerHTML = list.length ? '<ul>' + list.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
+}
+function bytesFromDataUrl(url) {
+  return Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0));
+}
+function buildFiles(d) {
+  const enc = new TextEncoder();
+  const vcardPhoto = $('vcardPhoto').checked ? exportPhoto(256, .8).split(',')[1] : '';
+  return [
+    { name: 'index.html', data: enc.encode(buildHtml(d, 'photo.jpg')) },
+    { name: 'contact.vcf', data: enc.encode(buildVcard(d, vcardPhoto)) },
+    { name: 'photo.jpg', data: bytesFromDataUrl(exportPhoto(640, .85)) },
+  ];
+}
+$('download').addEventListener('click', () => {
+  const d = read(), errors = validate(d);
+  showErrors(errors);
+  if (errors.length) { $('next').classList.remove('on'); return; }
+
+  const zipName = `${d.slug || slugify(d.fileName)}.zip`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(makeZip(buildFiles(d)));
+  a.download = zipName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+
+  $('pubLog').textContent = '';
+  $('nextZip').textContent = zipName;
+  $('nextHost').innerHTML = /github\.io/i.test(d.url)
+    ? `Crée le dépôt GitHub <code>${esc(d.slug)}</code>, déposes-y les 3 fichiers, puis active Pages (Settings, Pages, branche main).`
+    : 'Mets les 3 fichiers en ligne chez ton hébergeur.';
+  showNext(d, 'ZIP téléchargé, il reste 3 étapes', false);
+});
+function showNext(d, title, published) {
+  $('nextTitle').textContent = title;
+  $('nextZipStep').hidden = $('nextHost').hidden = published;
+  $('finalUrl').value = d.url;
+  $('next').classList.add('on');
+  $('next').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/* ---------- Publication GitHub ---------- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function b64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function ghError(step, r) {
+  if (r.status === 401) return new Error('Jeton GitHub refusé : il est incorrect ou expiré.');
+  if (r.status === 403) return new Error(`${step} : le jeton n'a pas les droits nécessaires (Administration, Contents, Pages).`);
+  if (r.status === 422) return new Error(`${step} : GitHub a refusé la demande (${r.data?.errors?.[0]?.message || r.data?.message || 'nom de dépôt indisponible'}).`);
+  return new Error(`${step} : erreur GitHub ${r.status}${r.data?.message ? ` (${r.data.message})` : ''}.`);
+}
+async function publishToGithub(d, token, files, log) {
+  const gh = async (method, path, body) => {
+    const res = await fetch('https://api.github.com' + path, {
+      method,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, data: res.status === 204 ? null : await res.json().catch(() => null) };
+  };
+
+  log('Connexion à GitHub…');
+  const user = await gh('GET', '/user');
+  if (user.status !== 200) throw ghError('Connexion', user);
+  const owner = user.data.login;
+
+  // L'adresse est déjà écrite dans la carte et le contact : elle doit correspondre au compte du jeton.
+  const expected = `https://${owner}.github.io/${d.slug}/`;
+  if (d.url.toLowerCase() !== expected.toLowerCase()) {
+    throw new Error(`Ce jeton appartient au compte ${owner}, mais la carte doit aller sur ${d.url}. Crée le jeton depuis le bon compte GitHub, ou mets https://${owner}.github.io/ comme hébergement.`);
+  }
+
+  const repoPath = `/repos/${owner}/${d.slug}`;
+  let repo = await gh('GET', repoPath);
+  if (repo.status === 200) {
+    // GitHub trouve le dépôt sans tenir compte des majuscules, mais l'adresse de la page en tient compte.
+    if (repo.data.name !== d.slug) {
+      throw new Error(`Ce dépôt existe sous le nom ${repo.data.name}. Écris exactement ce nom, majuscules comprises, sinon le lien de la carte ne fonctionnera pas.`);
+    }
+    if (!confirm(`Le dépôt ${owner}/${d.slug} existe déjà. Remplacer sa carte (index.html, contact.vcf, photo.jpg) ?`)) return null;
+  } else if (repo.status === 404) {
+    log('Création du dépôt…');
+    repo = await gh('POST', '/user/repos', { name: d.slug, description: `Carte de contact digitale de ${d.name}`, auto_init: true });
+    if (repo.status !== 201) throw ghError('Création du dépôt', repo);
+  } else {
+    throw ghError('Lecture du dépôt', repo);
+  }
+  const branch = repo.data.default_branch;
+
+  let commit = '';
+  for (const f of files) {
+    log(`Envoi de ${f.name}…`);
+    const path = `${repoPath}/contents/${f.name}`;
+    const message = `Carte de ${d.name} : ${f.name}`;
+    let put;
+    // Un dépôt tout juste créé met quelques secondes à être prêt : on réessaie.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      if (attempt) await sleep(1500);
+      const current = await gh('GET', `${path}?ref=${encodeURIComponent(branch)}`);
+      const sha = current.status === 200 ? current.data.sha : undefined;
+      put = await gh('PUT', path, { message, branch, content: b64(f.data), ...(sha ? { sha } : {}) });
+      if (put.status !== 404 && put.status !== 409) break;
+    }
+    if (put.status !== 200 && put.status !== 201) throw ghError(`Envoi de ${f.name}`, put);
+    commit = put.data.commit?.sha || commit;
+  }
+
+  log('Activation de GitHub Pages…');
+  const pages = await gh('POST', `${repoPath}/pages`, { source: { branch, path: '/' } });
+  if (pages.status !== 201 && pages.status !== 409) throw ghError('Activation de Pages', pages);
+
+  log('Mise en ligne en cours, ça prend en général moins d\'une minute…');
+  for (let i = 0; i < 24; i++) {
+    await sleep(publishPollMs);
+    const build = await gh('GET', `${repoPath}/pages/builds/latest`);
+    if (build.status === 200 && build.data.commit === commit) {
+      if (build.data.status === 'built') return { live: true };
+      if (build.data.status === 'errored') throw new Error('GitHub Pages n\'a pas pu construire la page.');
+    }
+  }
+  return { live: false };
+}
+let publishPollMs = 5000;
+
+$('publish').addEventListener('click', async () => {
+  const d = read(), token = $('token').value.trim(), errors = validate(d);
+  if (!token) errors.push('Colle ton jeton GitHub pour publier.');
+  if (!d.url) errors.push("Indique l'adresse de ton hébergement.");
+  if (d.slug && !/^[A-Za-z0-9._-]+$/.test(d.slug)) errors.push('Le nom du dossier ne peut contenir que des lettres, chiffres, points, tirets et tirets bas.');
+  showErrors(errors);
+  $('next').classList.remove('on');
+  if (errors.length) return;
+
+  const log = t => { $('pubLog').textContent = t; };
+  $('publish').disabled = $('download').disabled = true;
+  try {
+    const res = await publishToGithub(d, token, buildFiles(d), log);
+    log('');
+    if (res) showNext(d, res.live ? 'Carte en ligne, il reste à écrire le tag' : 'Carte envoyée, en ligne d\'ici quelques minutes', true);
+  } catch (e) {
+    log('');
+    showErrors([e instanceof TypeError ? 'Impossible de joindre GitHub. Vérifie ta connexion.' : e.message]);
+  } finally {
+    $('publish').disabled = $('download').disabled = false;
+  }
+});
+$('copy').addEventListener('click', async () => {
+  const input = $('finalUrl');
+  try { await navigator.clipboard.writeText(input.value); }
+  catch { input.select(); document.execCommand('copy'); }
+  $('copy').textContent = 'Copié';
+  setTimeout(() => { $('copy').textContent = 'Copier'; }, 1500);
+});
+
+/* ---------- Dossier auto et mémoire de l'hébergement ---------- */
+const BASE_KEY = 'carte-nfc-hebergement';
+const DEFAULT_BASE = 'https://cartedigitale.github.io/';
+try { $('base').value = localStorage.getItem(BASE_KEY) ?? DEFAULT_BASE; } catch { $('base').value = DEFAULT_BASE; }
+$('base').addEventListener('input', e => { try { localStorage.setItem(BASE_KEY, e.target.value); } catch {} });
+
+// Le jeton n'est gardé que si on le demande : sur file://, le stockage peut être partagé avec d'autres fichiers locaux.
+const TOKEN_KEY = 'carte-nfc-token';
+try {
+  const saved = localStorage.getItem(TOKEN_KEY);
+  if (saved) { $('token').value = saved; $('keepToken').checked = true; }
+} catch {}
+function syncToken() {
+  try {
+    if ($('keepToken').checked) localStorage.setItem(TOKEN_KEY, $('token').value.trim());
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {}
+}
+$('token').addEventListener('input', syncToken);
+$('keepToken').addEventListener('change', syncToken);
+
+let slugTouched = false;
+$('slug').addEventListener('input', () => { slugTouched = true; });
+document.addEventListener('input', e => {
+  if (!slugTouched && ['first', 'last', 'org'].includes(e.target.id)) {
+    $('slug').value = fileSafe($('org').value || `${$('first').value} ${$('last').value}`).toUpperCase();
+  }
+  refresh();
+});
+document.addEventListener('change', refresh);
+
+$('reset').addEventListener('click', () => {
+  document.querySelectorAll('main input[type=text], main input[type=tel], main input[type=email]').forEach(i => {
+    if (i.id !== 'base') i.value = '';
+  });
+  $('country').value = 'France';
+  $('useWhatsapp').checked = $('vcardPhoto').checked = true;
+  photo.img = null; slugTouched = false;
+  $('crop').classList.remove('on');
+  $('drop').style.display = '';
+  $('next').classList.remove('on');
+  showErrors([]);
+  refresh();
+});
+
+refresh();
+</script>
+</body>
+</html>

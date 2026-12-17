@@ -1,0 +1,1548 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartes NFC par métier</title>
+<style>
+  :root {
+    --bg: #0b0b0c; --panel: #141416; --line: #27272b; --text: #f4f4f5;
+    --muted: #9a9aa2; --field: #0e0e10; --danger: #ff8a8a; --ok: #7ddc9f;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .page {
+    max-width: 1200px; margin: 0 auto; padding: 28px 20px 48px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 410px; gap: 20px 32px; align-items: start;
+  }
+  header.top { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header.top .tools { display: flex; gap: 8px; flex-wrap: wrap; }
+  h1 { font-size: 22px; letter-spacing: -.3px; }
+  header.top p { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .label { grid-column: 1 / -1; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; margin-bottom: -10px; }
+  .sectors { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+  .sector {
+    display: flex; align-items: center; gap: 8px; text-align: left; padding: 10px 12px; font-size: 13px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  }
+  .sector[aria-pressed=true] { background: #fff; color: #080808; border-color: #fff; font-weight: 650; }
+
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+  h2 { font-size: 13px; font-weight: 650; margin-bottom: 14px; }
+  h3 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 16px 0 8px; }
+  .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .row.three { grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr); }
+  .stack > * + * { margin-top: 12px; }
+  label.field-label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 5px; }
+  input[type=text], input[type=tel], input[type=email], input[type=password], textarea, select {
+    width: 100%; padding: 10px 12px; font: inherit; color: var(--text);
+    background: var(--field); border: 1px solid var(--line); border-radius: 9px;
+  }
+  textarea { min-height: 150px; resize: vertical; font-size: 13px; line-height: 1.55; }
+  input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+  input::placeholder, textarea::placeholder { color: #5e5e66; }
+  .check { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+  .hours-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; align-items: center; }
+  .hours-row + .hours-row { margin-top: 6px; }
+
+  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .theme { padding: 0; overflow: hidden; text-align: left; border-radius: 12px; border: 1px solid var(--line); background: var(--field); }
+  .theme:hover { background: var(--field); border-color: #55555c; }
+  .theme[aria-pressed=true] { outline: 2px solid #fff; outline-offset: 2px; }
+  .theme .mini { position: relative; height: 70px; display: flex; align-items: center; gap: 10px; padding: 0 12px; }
+  .theme .mini b { font-size: 26px; line-height: 1; font-weight: 400; }
+  .theme .mini i { margin-left: auto; width: 30px; height: 30px; border-radius: 50%; }
+  .theme .mini span { position: absolute; left: 0; right: 0; top: 0; height: 6px; }
+  .theme .nm { display: flex; justify-content: space-between; gap: 6px; padding: 8px 10px; font-size: 12.5px; }
+  .theme .nm em { font-style: normal; color: var(--ok); font-size: 11px; }
+
+  .drop {
+    display: block; padding: 22px 14px; text-align: center; color: var(--muted);
+    border: 1px dashed #47474e; border-radius: 10px; cursor: pointer;
+  }
+  .drop.over { border-color: #fff; color: var(--text); }
+  .drop input, .hidden-file { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .crop { display: none; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: center; }
+  .crop.on { display: grid; }
+  #cropCanvas { width: 200px; height: auto; border-radius: 8px; cursor: grab; touch-action: none; display: block; }
+  #cropCanvas:active { cursor: grabbing; }
+  input[type=range] { width: 100%; accent-color: #fff; }
+  input[type=color] { width: 44px; height: 38px; padding: 2px; background: var(--field); border: 1px solid var(--line); border-radius: 9px; }
+  .color { display: flex; gap: 8px; align-items: center; }
+  #logoPreview { width: 52px; height: 52px; object-fit: contain; background: #fff; border-radius: 8px; display: none; }
+  .logo-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .gal { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .gal:empty { display: none; }
+  .gthumb { position: relative; aspect-ratio: 4 / 5; border-radius: 8px; overflow: hidden; background: var(--field); }
+  .gthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .gthumb button { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 0; background: rgba(0,0,0,.7); font-size: 15px; line-height: 1; }
+
+  button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); padding: 9px 14px; }
+  button:hover { background: rgba(255,255,255,.07); }
+  .sector[aria-pressed=true]:hover { background: #fff; }
+  button.primary { width: 100%; padding: 15px; background: #fff; color: #080808; border: 0; font-weight: 700; font-size: 15px; }
+  button.primary:hover { background: #e4e4e7; }
+  button.secondary { width: 100%; margin-top: 8px; color: var(--muted); }
+  button:disabled { opacity: .5; cursor: wait; }
+  a { color: inherit; }
+
+  #errors { color: var(--danger); font-size: 13px; margin-bottom: 10px; }
+  #errors:empty, #pubLog:empty { display: none; }
+  #errors ul { padding-left: 18px; }
+  #pubLog { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  #next { display: none; margin-top: 14px; }
+  #next.on { display: block; }
+  #next h2 { color: var(--ok); }
+  #next ol { padding-left: 18px; }
+  #next li + li { margin-top: 8px; }
+  code { font: 12.5px ui-monospace, Consolas, monospace; background: var(--field); padding: 1px 5px; border-radius: 5px; }
+  .copy { display: flex; gap: 8px; margin-top: 6px; }
+
+  aside { position: sticky; top: 20px; }
+  aside h2 { color: var(--muted); font-weight: 500; text-align: center; margin-bottom: 10px; }
+  .phone { width: 390px; max-width: 100%; margin: 0 auto; padding: 8px; background: #000; border: 1px solid #333; border-radius: 44px; box-shadow: 0 30px 60px -30px rgba(0,0,0,.8); }
+  #preview { display: block; width: 100%; height: min(780px, calc(100vh - 90px)); min-height: 560px; border: 0; border-radius: 36px; background: #111; }
+
+  @media (max-width: 980px) {
+    .page { grid-template-columns: minmax(0, 1fr); }
+    aside { position: static; order: 3; }
+  }
+  @media (max-width: 520px) {
+    .row, .row.three { grid-template-columns: minmax(0, 1fr); }
+    .crop { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+    .gal { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Cartes NFC par métier</h1>
+      <p>Choisis le métier et le style, puis remplis ce que tu veux : seul ce que tu remplis apparaît sur la carte.</p>
+    </div>
+    <div class="tools">
+      <button type="button" id="openCard">Ouvrir une fiche</button>
+      <button type="button" id="saveCard">Sauvegarder la fiche</button>
+      <button type="button" id="reset">Nouvelle carte</button>
+      <input type="file" id="openFile" class="hidden-file" accept=".json,application/json" tabindex="-1" aria-hidden="true">
+    </div>
+  </header>
+
+  <p class="label">Métier</p>
+  <div class="sectors" id="sectors" role="group" aria-label="Métier"></div>
+
+  <main>
+    <section>
+      <h2>Style de la carte</h2>
+      <div class="themes" id="themesRec" role="group" aria-label="Styles conseillés"></div>
+      <h3>Tous les autres styles</h3>
+      <div class="themes" id="themesAll" role="group" aria-label="Autres styles"></div>
+      <div class="row" style="margin-top:16px">
+        <div>
+          <label class="field-label" for="layout">Mise en page</label>
+          <select id="layout">
+            <option value="">Celle du style</option>
+            <option value="round">Portrait rond</option>
+            <option value="cover">Grande photo</option>
+            <option value="arch">Arche</option>
+            <option value="sign">Enseigne</option>
+            <option value="bold">Impact</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="accent">Couleur de la marque</label>
+          <div class="color"><input type="color" id="accent"><button type="button" id="accentReset">Celle du style</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stack">
+      <h2>Établissement</h2>
+      <div><label class="field-label" for="org">Nom de l'établissement</label><input type="text" id="org" data-k="org" autocomplete="off"></div>
+      <div class="row">
+        <div><label class="field-label" for="first">Prénom du contact</label><input type="text" id="first" data-k="first" autocomplete="off"></div>
+        <div><label class="field-label" for="last">Nom du contact</label><input type="text" id="last" data-k="last" autocomplete="off"></div>
+      </div>
+      <div class="row">
+        <div><label class="field-label" for="role">Fonction</label><input type="text" id="role" data-k="role" autocomplete="off"></div>
+        <div><label class="field-label" for="tagline">Phrase d'accroche</label><input type="text" id="tagline" data-k="tagline" autocomplete="off"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Photo principale et logo</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*">
+        Dépose la photo principale ici ou clique pour la choisir
+      </label>
+      <div class="crop" id="crop">
+        <canvas id="cropCanvas" width="480" height="480" aria-label="Recadrage de la photo"></canvas>
+        <div>
+          <label class="field-label" for="zoom">Zoom</label>
+          <input type="range" id="zoom" min="1" max="4" step="0.01" value="1">
+          <p class="hint">Fais glisser la photo pour la cadrer.</p>
+          <p style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="changePhoto">Changer</button><button type="button" id="removePhoto">Retirer</button></p>
+        </div>
+      </div>
+      <div class="logo-row" style="margin-top:12px">
+        <img id="logoPreview" alt="Logo">
+        <button type="button" id="pickLogo">Ajouter un logo</button>
+        <button type="button" id="removeLogo" hidden>Retirer</button>
+        <input type="file" id="logoFile" class="hidden-file" accept="image/*" tabindex="-1" aria-hidden="true">
+      </div>
+    </section>
+
+    <section>
+      <h2>Galerie photos</h2>
+      <div class="gal" id="gal"></div>
+      <p style="margin-top:10px"><button type="button" id="addGal">Ajouter des photos</button></p>
+      <input type="file" id="galFile" class="hidden-file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
+      <p class="hint">Jusqu'à 6 photos (réalisations, plats, salle…), recadrées automatiquement en portrait.</p>
+    </section>
+
+    <section class="stack">
+      <h2>Contact et adresse</h2>
+      <div class="row">
+        <div><label class="field-label" for="phone">Téléphone</label><input type="tel" id="phone" data-k="phone" placeholder="07 51 19 94 33" autocomplete="off"></div>
+        <div><label class="field-label" for="whatsapp">WhatsApp</label><input type="tel" id="whatsapp" data-k="whatsapp" autocomplete="off"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="useWhatsapp"> WhatsApp sur le même numéro que le téléphone</label>
+      <div><label class="field-label" for="email">E-mail</label><input type="email" id="email" data-k="email" autocomplete="off"></div>
+      <div><label class="field-label" for="street">Rue</label><input type="text" id="street" data-k="street" autocomplete="off"></div>
+      <div class="row three">
+        <div><label class="field-label" for="zip">Code postal</label><input type="text" id="zip" data-k="zip" autocomplete="off"></div>
+        <div><label class="field-label" for="city">Ville</label><input type="text" id="city" data-k="city" autocomplete="off"></div>
+        <div><label class="field-label" for="country">Pays</label><input type="text" id="country" data-k="country" autocomplete="off"></div>
+      </div>
+      <div>
+        <label class="field-label" for="gps">Coordonnées GPS ou lien Google Maps</label>
+        <input type="text" id="gps" data-k="gps" placeholder="43.2333, 0.0738" autocomplete="off">
+      </div>
+    </section>
+
+    <section class="stack">
+      <h2>Liens du métier</h2>
+      <div id="sectorLinks" class="stack"></div>
+      <div><label class="field-label" for="review">Lien pour laisser un avis Google</label><input type="text" id="review" data-k="review" autocomplete="off"></div>
+      <div class="row">
+        <div><label class="field-label" for="instagram">Instagram</label><input type="text" id="instagram" data-k="instagram" placeholder="@pseudo ou lien" autocomplete="off"></div>
+        <div><label class="field-label" for="facebook">Facebook</label><input type="text" id="facebook" data-k="facebook" placeholder="pseudo ou lien" autocomplete="off"></div>
+      </div>
+      <div class="row">
+        <div><label class="field-label" for="tiktok">TikTok</label><input type="text" id="tiktok" data-k="tiktok" placeholder="@pseudo ou lien" autocomplete="off"></div>
+        <div><label class="field-label" for="website">Site web</label><input type="text" id="website" data-k="website" placeholder="www.exemple.fr" autocomplete="off"></div>
+      </div>
+    </section>
+
+    <section class="stack">
+      <h2 id="catalogTitle"></h2>
+      <div>
+        <textarea id="catalog" data-k="catalog" spellcheck="false" aria-labelledby="catalogTitle"></textarea>
+        <p class="hint">Une ligne par élément : <code>Nom | Prix | Détail</code>. Une ligne finissant par <code>:</code> crée une catégorie.</p>
+      </div>
+      <div><button type="button" id="insertModel">Insérer un modèle à adapter</button></div>
+      <div><label class="field-label" for="offer" id="offerLabel"></label><input type="text" id="offer" data-k="offer" autocomplete="off"></div>
+    </section>
+
+    <section class="stack">
+      <h2>Informations du métier</h2>
+      <div id="sectorFacts" class="stack"></div>
+      <div id="sectorTags" class="tags"></div>
+    </section>
+
+    <section>
+      <h2>Horaires</h2>
+      <div id="hours"></div>
+      <p class="hint">Exemples : <code>9h-19h</code> ou <code>9h-12h, 14h-19h</code>. Un jour vide n'apparaît pas sur la carte.</p>
+      <p style="margin-top:10px"><button type="button" id="copyHours">Copier lundi jusqu'à samedi</button></p>
+    </section>
+
+    <section class="stack">
+      <h2>Publication</h2>
+      <div class="row">
+        <div><label class="field-label" for="base">Adresse de ton hébergement</label><input type="text" id="base" autocomplete="off"></div>
+        <div><label class="field-label" for="slug">Nom du dossier de la carte</label><input type="text" id="slug" autocomplete="off"></div>
+      </div>
+      <p class="hint" id="urlHint"></p>
+      <label class="check"><input type="checkbox" id="vcardPhoto" checked> Mettre l'image dans la fiche contact</label>
+      <div>
+        <label class="field-label" for="token">Jeton GitHub (pour publier en un clic)</label>
+        <input type="password" id="token" autocomplete="off" spellcheck="false">
+        <p class="hint">
+          <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Créer un jeton</a>
+          en étant connecté au compte de l'hébergement : accès à tous les dépôts, avec Administration, Contents et Pages en lecture et écriture.
+        </p>
+      </div>
+      <label class="check"><input type="checkbox" id="keepToken"> Retenir le jeton sur cet ordinateur</label>
+    </section>
+
+    <div id="errors" role="alert"></div>
+    <button type="button" class="primary" id="publish">Publier sur GitHub</button>
+    <button type="button" class="secondary" id="download">Télécharger le ZIP à la place</button>
+    <div id="pubLog" role="status" aria-live="polite"></div>
+
+    <section id="next">
+      <h2 id="nextTitle"></h2>
+      <ol>
+        <li id="nextZipStep">Décompresse <code id="nextZip"></code>.</li>
+        <li id="nextHost"></li>
+        <li>
+          Écris cette adresse sur le tag avec NFC Tools (Écrire, Ajouter un enregistrement, URL) :
+          <div class="copy"><input type="text" id="finalUrl" readonly><button type="button" id="copy">Copier</button></div>
+        </li>
+      </ol>
+    </section>
+  </main>
+
+  <aside>
+    <h2 id="previewTitle">Aperçu</h2>
+    <div class="phone"><iframe id="preview" sandbox="allow-scripts" title="Aperçu de la carte"></iframe></div>
+  </aside>
+</div>
+
+<script>
+/* ---------- Icônes ---------- */
+const ICONS = {
+  phone: '<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>',
+  whatsapp: '<path d="M3 21l1.6-4.8A8.6 8.6 0 1 1 8 19.5L3 21z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.8-2.2-1-1 .9a5 5 0 0 1-2.4-2.4l.9-1-1-2.2L9 8.5z"/>',
+  pin: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  calendar: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+  bag: '<path d="M6 8h12l1 13H5L6 8z"/><path d="M9 11V7a3 3 0 0 1 6 0v4"/>',
+  menu: '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v11h14V10"/><path d="M10 21v-6h4v6"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',
+  tool: '<path d="M14.5 6.5a4 4 0 0 1 5-1.2l-2.7 2.7 1.7 1.7 2.7-2.7a4 4 0 0 1-5.3 5.3L9 18.7A2.1 2.1 0 0 1 6 15.8l6.7-6.7a4 4 0 0 1 1.8-2.6z"/>',
+  star: '<path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17.1l-5.6 3 1.2-6.2L3 9.6l6.3-.8L12 3z"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6"/>',
+  facebook: '<path d="M16.5 3.5H15a3.5 3.5 0 0 0-3.5 3.5v14M7.5 11.5h8"/>',
+  tiktok: '<path d="M14 3v12a4 4 0 1 1-4-4"/><path d="M14 3c.3 3 2.2 4.9 5.2 5.2"/>',
+  tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.5"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+};
+
+/* ---------- Styles : le design, indépendant du métier ---------- */
+const STRIPES = {
+  barber: 'repeating-linear-gradient(-45deg,#b3261e 0 12px,#f4ede3 12px 24px,#1f3a93 24px 36px,#f4ede3 36px 48px)',
+  none: 'none',
+};
+const THEMES = {
+  laiton: { label: 'Laiton', layout: 'round', display: 'Oswald', w: 600, body: 'Inter', upper: true, tracking: '.03em',
+    bg: '#12100e', surface: '#1d1915', text: '#f4ede3', muted: '#ab9d8d', accent: '#c9a26a', radius: 14, ornament: STRIPES.barber, oh: '10px' },
+  noir: { label: 'Noir minimal', layout: 'cover', display: 'Space Grotesk', w: 700, body: 'Inter', tracking: '-.03em',
+    bg: '#0a0a0a', surface: '#161616', text: '#fafafa', muted: '#a3a3a3', accent: '#ffffff', radius: 18, ornament: 'none', oh: '0px' },
+  vintage: { label: 'Vintage crème', layout: 'sign', display: 'Abril Fatface', w: 400, body: 'Work Sans', tracking: '.005em', leaders: true,
+    bg: '#f3ead9', surface: '#fbf5ea', text: '#2a211a', muted: '#6e5f4f', accent: '#8c2f23', radius: 4, ornament: STRIPES.barber, oh: '12px' },
+  editorial: { label: 'Éditorial', layout: 'cover', display: 'Bodoni Moda', w: 500, body: 'Jost', tracking: '-.01em',
+    bg: '#f5f1eb', surface: '#fffdf9', text: '#1c1917', muted: '#685f55', accent: '#a4452c', radius: 2, ornament: 'linear-gradient(#1c1917,#1c1917)', oh: '3px' },
+  poudre: { label: 'Poudré', layout: 'arch', display: 'Marcellus', w: 400, body: 'Mulish', tracking: '.01em',
+    bg: '#fbf2ef', surface: '#ffffff', text: '#3b2a2c', muted: '#7d6567', accent: '#a65665', radius: 20, ornament: 'none', oh: '0px' },
+  sauge: { label: 'Sauge', layout: 'arch', display: 'Cormorant Garamond', w: 600, body: 'Nunito Sans', tracking: '0',
+    bg: '#eef1ea', surface: '#fafbf7', text: '#26302a', muted: '#5f6b61', accent: '#56745a', radius: 20, ornament: 'none', oh: '0px' },
+  bistrot: { label: 'Bistrot', layout: 'cover', display: 'Fraunces', w: 600, body: 'Source Sans 3', tracking: '-.01em', leaders: true,
+    bg: '#15221d', surface: '#1e2f28', text: '#f1e9d8', muted: '#a9b3a4', accent: '#d6a547', radius: 12, ornament: 'linear-gradient(#d6a547,#d6a547)', oh: '3px' },
+  trattoria: { label: 'Trattoria', layout: 'cover', display: 'Playfair Display', w: 700, body: 'Source Sans 3', tracking: '-.01em', leaders: true,
+    bg: '#fbf6ee', surface: '#ffffff', text: '#2b1d16', muted: '#6f5e51', accent: '#b8321f', radius: 10, ornament: 'linear-gradient(90deg,#2f7d4f 33%,#fbf6ee 33% 66%,#b8321f 66%)', oh: '5px' },
+  torrefacteur: { label: 'Torréfacteur', layout: 'arch', display: 'DM Serif Display', w: 400, body: 'Nunito Sans', tracking: '0', leaders: true,
+    bg: '#efe4d3', surface: '#f8f0e4', text: '#3a2618', muted: '#6e5846', accent: '#7a4a2b', radius: 18, ornament: 'none', oh: '0px' },
+  fournil: { label: 'Fournil', layout: 'sign', display: 'Young Serif', w: 400, body: 'Karla', tracking: '0', leaders: true,
+    bg: '#f6ead4', surface: '#fff8ea', text: '#3e2913', muted: '#705a3c', accent: '#a5561a', radius: 8, ornament: 'repeating-linear-gradient(90deg,#a5561a 0 18px,#f6ead4 18px 36px)', oh: '10px' },
+  boucher: { label: 'Boucher', layout: 'sign', display: 'Alfa Slab One', w: 400, body: 'Archivo', tracking: '0', leaders: true,
+    bg: '#fbf7f0', surface: '#ffffff', text: '#2a1a17', muted: '#6b5a55', accent: '#9b1c1f', radius: 6, ornament: 'repeating-conic-gradient(#9b1c1f 0 25%,#fbf7f0 0 50%) 0 0/18px 18px', oh: '18px' },
+  electrique: { label: 'Électrique', layout: 'bold', display: 'Anton', w: 400, body: 'Barlow', upper: true, tracking: '.01em',
+    bg: '#0b0b0d', surface: '#18181c', text: '#ffffff', muted: '#a1a1aa', accent: '#d4ff3a', radius: 8, ornament: 'repeating-linear-gradient(115deg,#d4ff3a 0 10px,#0000 10px 20px)', oh: '8px' },
+  atelier: { label: 'Atelier', layout: 'bold', display: 'Barlow Condensed', w: 800, body: 'Barlow', upper: true, tracking: '.01em',
+    bg: '#14171a', surface: '#21262b', text: '#f4f5f6', muted: '#a3abb4', accent: '#ff6b1a', radius: 6, ornament: 'repeating-linear-gradient(-45deg,#ff6b1a 0 14px,#14171a 14px 28px)', oh: '10px' },
+  prestige: { label: 'Prestige', layout: 'round', display: 'Cormorant Garamond', w: 600, body: 'Manrope', tracking: '.005em',
+    bg: '#0f1b2b', surface: '#172638', text: '#f3efe6', muted: '#a3b3c5', accent: '#c8a96b', radius: 14, ornament: 'linear-gradient(90deg,#0000,#c8a96b,#0000)', oh: '2px' },
+  clair: { label: 'Clair', layout: 'round', display: 'Manrope', w: 800, body: 'Manrope', tracking: '-.03em',
+    bg: '#f5f6f8', surface: '#ffffff', text: '#111827', muted: '#566072', accent: '#1f4fd1', radius: 16, ornament: 'none', oh: '0px' },
+  palace: { label: 'Palace', layout: 'cover', display: 'Cormorant Garamond', w: 600, body: 'Lato', tracking: '.01em',
+    bg: '#f7f3ec', surface: '#ffffff', text: '#2b2723', muted: '#6b6256', accent: '#86672f', radius: 4, ornament: 'linear-gradient(90deg,#0000,#86672f,#0000)', oh: '2px' },
+  marche: { label: 'Marché', layout: 'sign', display: 'Rubik', w: 700, body: 'Rubik', tracking: '-.01em',
+    bg: '#fff7e6', surface: '#ffffff', text: '#2d2316', muted: '#6c604e', accent: '#c4470f', radius: 10, ornament: 'repeating-linear-gradient(90deg,#c4470f 0 22px,#fff7e6 22px 44px)', oh: '22px' },
+};
+
+/* ---------- Métiers : le contenu, les boutons et les rubriques ---------- */
+const week = (w, sat = w, sun = '', mon = w) => [mon, w, w, w, w, sat, sun];
+const SECTORS = {
+  barbier: {
+    label: 'Barbier', icon: '💈', kicker: 'Barbier', lead: 'business', themes: ['laiton', 'noir', 'vintage'],
+    links: [{ k: 'booking', label: 'Prendre rendez-vous', icon: 'calendar', hint: 'Lien Planity, Booksy…' }],
+    waText: 'Bonjour, je souhaite prendre rendez-vous.', catalog: 'Prestations', offer: 'Offre du moment',
+    tags: ['Sans rendez-vous', 'Sur rendez-vous', 'Carte bancaire', 'Coupe enfant', 'Soin de la barbe'],
+    facts: [],
+    demo: { org: 'Maison Lame', tagline: 'La coupe et la barbe, dans les règles de l\'art', offer: '-20 % sur la première coupe',
+      catalog: 'Coupes :\nCoupe homme | 20 €\nCoupe et barbe | 30 €\nCoupe enfant | 15 € | Jusqu\'à 12 ans\nBarbe :\nTaille de barbe | 12 €\nRasage à l\'ancienne | 18 € | Serviette chaude et blaireau',
+      hours: week('9h-19h', '9h-18h', '', ''), tags: ['Sans rendez-vous', 'Carte bancaire'] },
+  },
+  coiffeur: {
+    label: 'Coiffeur', icon: '💇', kicker: 'Salon de coiffure', lead: 'business', themes: ['editorial', 'poudre', 'noir'],
+    links: [{ k: 'booking', label: 'Prendre rendez-vous', icon: 'calendar', hint: 'Lien Planity, Treatwell…' }],
+    waText: 'Bonjour, je souhaite prendre rendez-vous au salon.', catalog: 'Prestations', offer: 'Offre du moment',
+    tags: ['Femme', 'Homme', 'Enfant', 'Coloriste', 'Produits naturels', 'Mariage'],
+    facts: [],
+    demo: { org: 'Atelier Solène', tagline: 'Couleur, coupe et soins sur mesure', offer: 'Soin offert pour toute couleur en semaine',
+      catalog: 'Femme :\nCoupe et brushing | 45 €\nCouleur | 55 €\nBalayage | 80 € | Selon longueur\nHomme :\nCoupe homme | 25 €',
+      hours: week('9h30-19h', '9h-18h', '', ''), tags: ['Femme', 'Homme', 'Coloriste'] },
+  },
+  beaute: {
+    label: 'Institut de beauté', icon: '💅', kicker: 'Institut de beauté', lead: 'business', themes: ['poudre', 'sauge', 'editorial'],
+    links: [{ k: 'booking', label: 'Réserver un soin', icon: 'calendar', hint: 'Lien Planity, Treatwell…' }, { k: 'gift', label: 'Offrir un bon cadeau', icon: 'bag', hint: 'Lien de la boutique' }],
+    waText: 'Bonjour, je souhaite réserver un soin.', catalog: 'Soins', offer: 'Offre du moment',
+    tags: ['Soins visage', 'Soins corps', 'Épilation', 'Ongles', 'Maquillage', 'Bio'],
+    facts: [],
+    demo: { org: 'Institut Nacre', tagline: 'Un moment pour soi', offer: 'Votre premier soin visage à -15 %',
+      catalog: 'Visage :\nSoin éclat | 45 € | 45 minutes\nSoin anti-âge | 70 € | 1 heure\nCorps :\nModelage relaxant | 60 € | 1 heure\nMains :\nPose de vernis semi-permanent | 35 €',
+      hours: week('10h-19h', '9h-17h', '', ''), tags: ['Soins visage', 'Ongles'] },
+  },
+  restaurant: {
+    label: 'Restaurant', icon: '🍽️', kicker: 'Restaurant', lead: 'business', themes: ['bistrot', 'trattoria', 'noir'],
+    links: [{ k: 'booking', label: 'Réserver une table', icon: 'calendar', hint: 'Lien TheFork, Zenchef…' }, { k: 'menu', label: 'Carte PDF', icon: 'menu', hint: 'Lien vers la carte complète' }, { k: 'order', label: 'Commander', icon: 'bag', hint: 'Lien Uber Eats, Deliveroo…' }],
+    waText: 'Bonjour, je souhaite réserver une table.', catalog: 'La carte', offer: 'Menu du moment',
+    tags: ['Terrasse', 'À emporter', 'Livraison', 'Végétarien', 'Halal', 'Accès PMR'],
+    facts: [{ k: 'chef', label: 'Chef', placeholder: 'Nom du chef' }],
+    demo: { org: 'Le Jardin d\'Ambre', tagline: 'Cuisine de saison, produits du marché', offer: 'Menu du midi : entrée, plat, dessert à 22 €',
+      catalog: 'Entrées :\nVelouté de saison | 9 €\nTartare de truite | 13 €\nPlats :\nSuprême de volaille | 21 € | Écrasé de pommes de terre\nRisotto aux légumes | 18 €\nDesserts :\nTarte du jour | 8 €',
+      hours: week('12h-14h, 19h-22h', '12h-14h, 19h-23h', '', ''), tags: ['Terrasse', 'Végétarien'] },
+  },
+  cafe: {
+    label: 'Café', icon: '☕', kicker: 'Café', lead: 'business', themes: ['torrefacteur', 'sauge', 'noir'],
+    links: [{ k: 'order', label: 'Commander à emporter', icon: 'bag', hint: 'Lien de commande' }],
+    waText: 'Bonjour, je souhaite passer une commande.', catalog: 'La carte', offer: 'Fidélité ou offre du moment',
+    tags: ['Wi-Fi gratuit', 'Terrasse', 'À emporter', 'Brunch', 'Café de spécialité', 'Vegan'],
+    facts: [],
+    demo: { org: 'Café Grain', tagline: 'Torréfié près d\'ici, servi avec le sourire', offer: 'Le 10e café offert',
+      catalog: 'Cafés :\nEspresso | 2,20 €\nCappuccino | 4 €\nFlat white | 4,20 €\nGourmandises :\nCookie maison | 3 €\nBanana bread | 3,80 €',
+      hours: week('8h-18h', '9h-19h', '9h-14h'), tags: ['Wi-Fi gratuit', 'Café de spécialité'] },
+  },
+  boulangerie: {
+    label: 'Boulangerie', icon: '🥖', kicker: 'Boulangerie artisanale', lead: 'business', themes: ['fournil', 'torrefacteur', 'vintage'],
+    links: [{ k: 'order', label: 'Précommander', icon: 'bag', hint: 'Lien de commande' }],
+    waText: 'Bonjour, je souhaite précommander.', catalog: 'Nos spécialités', offer: 'Spécialité du moment',
+    tags: ['Levain naturel', 'Fait maison', 'Bio', 'Sandwichs', 'Commandes sur mesure'],
+    facts: [],
+    demo: { org: 'Le Fournil du Vieux Pont', tagline: 'Pain au levain, cuit sur place chaque matin', offer: 'Galette maison sur commande',
+      catalog: 'Pains :\nBaguette tradition | 1,30 €\nPain de campagne | 3,80 €\nViennoiseries :\nCroissant | 1,20 €\nPain au chocolat | 1,35 €',
+      hours: week('6h30-19h30', '6h30-19h', '7h-13h', ''), tags: ['Levain naturel', 'Fait maison'] },
+  },
+  boucherie: {
+    label: 'Boucherie', icon: '🥩', kicker: 'Boucherie artisanale', lead: 'business', themes: ['boucher', 'trattoria', 'vintage'],
+    links: [{ k: 'order', label: 'Commander', icon: 'bag', hint: 'Lien de commande' }],
+    waText: 'Bonjour, je souhaite passer une commande pour :', catalog: 'À l\'étal', offer: 'Promotion de la semaine',
+    tags: ['Halal', 'Bio', 'Viande française', 'Charcuterie maison', 'Traiteur', 'Plateaux barbecue'],
+    facts: [{ k: 'origin', label: 'Origine des viandes', placeholder: 'Élevages des Hautes-Pyrénées' }],
+    demo: { org: 'Boucherie Marchand', tagline: 'Le bon morceau, de l\'éleveur à votre table', offer: 'Colis famille à 49 € cette semaine', origin: 'Élevages du Sud-Ouest',
+      catalog: 'Bœuf :\nEntrecôte | 34 €/kg\nSteak haché maison | 18 €/kg\nAgneau :\nGigot | 26 €/kg\nVolaille :\nPoulet fermier | 12 €/kg',
+      hours: week('8h-12h30, 15h-19h', '8h-19h', '8h-12h30', ''), tags: ['Viande française', 'Traiteur'] },
+  },
+  sport: {
+    label: 'Salle de sport', icon: '🏋️', kicker: 'Salle de sport', lead: 'business', themes: ['electrique', 'noir', 'atelier'],
+    links: [{ k: 'trial', label: 'Réserver une séance d\'essai', icon: 'calendar', hint: 'Lien de réservation' }, { k: 'planning', label: 'Planning des cours', icon: 'menu', hint: 'Lien du planning' }, { k: 'join', label: 'S\'abonner', icon: 'bag', hint: 'Lien d\'inscription' }],
+    waText: 'Bonjour, je souhaite faire une séance d\'essai.', catalog: 'Abonnements', offer: 'Offre du moment',
+    tags: ['Ouvert 7j/7', 'Coaching', 'Cours collectifs', 'Musculation', 'Cardio', 'Sauna'],
+    facts: [],
+    demo: { org: 'Volt Club', tagline: 'Entraîne-toi plus fort', offer: 'Frais d\'inscription offerts ce mois-ci',
+      catalog: 'Sans engagement | 39 €/mois\nAnnuel | 29 €/mois | Engagement 12 mois\nCoaching privé | 45 € | La séance',
+      hours: week('6h-23h', '8h-20h', '8h-20h'), tags: ['Ouvert 7j/7', 'Coaching', 'Cours collectifs'] },
+  },
+  immobilier: {
+    label: 'Immobilier', icon: '🏠', kicker: 'Agence immobilière', lead: 'person', themes: ['clair', 'prestige', 'editorial'],
+    links: [{ k: 'estimate', label: 'Estimer mon bien', icon: 'home', hint: 'Lien du formulaire d\'estimation' }, { k: 'listings', label: 'Biens à vendre', icon: 'key', hint: 'Lien des annonces' }, { k: 'rentals', label: 'Biens à louer', icon: 'key', hint: 'Lien des annonces' }],
+    waText: 'Bonjour, je souhaite faire estimer mon bien.', catalog: 'Nos services', offer: 'À la une',
+    tags: ['Vente', 'Location', 'Gestion locative', 'Estimation gratuite', 'Neuf'],
+    facts: [{ k: 'zone', label: 'Secteur couvert', placeholder: 'Tarbes et agglomération' }, { k: 'license', label: 'Carte professionnelle', placeholder: 'CPI 6501 2024 000 000 000' }],
+    demo: { org: 'Horizon Immobilier', first: 'Claire', last: 'Dubois', role: 'Conseillère immobilière', tagline: 'Votre projet, entre de bonnes mains', offer: 'Estimation offerte et sans engagement', zone: 'Tarbes et agglomération',
+      catalog: 'Estimation de votre bien | Offerte\nMise en vente | Sur mesure\nGestion locative | Sur devis',
+      hours: week('9h-12h, 14h-19h', '9h-12h'), tags: ['Vente', 'Location', 'Estimation gratuite'] },
+  },
+  hotel: {
+    label: 'Hôtel', icon: '🏨', kicker: 'Hôtel', lead: 'business', themes: ['palace', 'prestige', 'editorial'],
+    links: [{ k: 'booking', label: 'Réserver une chambre', icon: 'calendar', hint: 'Lien de réservation directe' }, { k: 'menu', label: 'Livret d\'accueil', icon: 'menu', hint: 'Lien du livret' }],
+    waText: 'Bonjour, je souhaite réserver une chambre.', catalog: 'Nos chambres', offer: 'Offre du moment',
+    tags: ['Petit-déjeuner', 'Wi-Fi', 'Parking', 'Piscine', 'Spa', 'Animaux acceptés', 'Climatisation'],
+    facts: [{ k: 'stars', label: 'Classement', placeholder: '★★★★' }, { k: 'checkin', label: 'Arrivée', placeholder: 'À partir de 15 h' }, { k: 'checkout', label: 'Départ', placeholder: 'Jusqu\'à 11 h' }],
+    demo: { org: 'Hôtel des Tilleuls', tagline: 'Une parenthèse au calme, au cœur de la ville', offer: 'Petit-déjeuner offert en réservation directe', stars: '★★★★', checkin: 'À partir de 15 h', checkout: 'Jusqu\'à 11 h',
+      catalog: 'Chambre Classique | Dès 95 €\nChambre Supérieure | Dès 125 € | Vue sur le jardin\nSuite | Dès 190 €', hours: [], tags: ['Petit-déjeuner', 'Wi-Fi', 'Parking'] },
+  },
+  commerce: {
+    label: 'Commerce de proximité', icon: '🛒', kicker: 'Commerce de proximité', lead: 'business', themes: ['marche', 'clair', 'fournil'],
+    links: [{ k: 'order', label: 'Commander en ligne', icon: 'bag', hint: 'Lien de la boutique' }],
+    waText: 'Bonjour, avez-vous disponible :', catalog: 'En rayon', offer: 'Bon plan du moment',
+    tags: ['Livraison à domicile', 'Retrait en magasin', 'Produits locaux', 'Ouvert tard', 'Carte bancaire'],
+    facts: [],
+    demo: { org: 'Épicerie du Marché', tagline: 'Tout près de chez vous, tous les jours', offer: 'Livraison offerte dès 30 € d\'achat',
+      catalog: 'Primeurs | Du producteur\nÉpicerie fine | Sélection locale\nBoissons et vins | Conseil sur place',
+      hours: week('8h30-20h', '8h30-20h', '9h-13h'), tags: ['Produits locaux', 'Livraison à domicile'] },
+  },
+  garage: {
+    label: 'Garage', icon: '🔧', kicker: 'Garage automobile', lead: 'business', themes: ['atelier', 'noir', 'electrique'],
+    links: [{ k: 'booking', label: 'Prendre rendez-vous', icon: 'calendar', hint: 'Lien de réservation' }, { k: 'quote', label: 'Demander un devis', icon: 'tool', hint: 'Lien du formulaire' }],
+    waText: 'Bonjour, je souhaite un devis pour mon véhicule.', catalog: 'Prestations', offer: 'Offre du moment',
+    tags: ['Toutes marques', 'Véhicule de prêt', 'Pneus', 'Carrosserie', 'Climatisation', 'Dépannage'],
+    facts: [{ k: 'emergency', label: 'Dépannage', placeholder: '24 h/24, 7 j/7' }],
+    demo: { org: 'Garage Central', tagline: 'Entretien et réparation toutes marques', offer: 'Contrôle gratuit avant vos vacances',
+      catalog: 'Vidange | Dès 79 €\nFreins | Dès 120 €\nDiagnostic électronique | 45 €\nPneus | Sur devis',
+      hours: week('8h-12h, 14h-18h', '8h-12h', '', '8h-12h, 14h-18h'), tags: ['Toutes marques', 'Véhicule de prêt'] },
+  },
+  autre: {
+    label: 'Autre activité', icon: '✨', kicker: 'Votre activité', lead: 'business', themes: ['clair', 'noir', 'editorial'],
+    links: [{ k: 'booking', label: 'Prendre contact', icon: 'calendar', hint: 'Lien principal' }],
+    waText: 'Bonjour, je souhaite un renseignement.', catalog: 'Nos services', offer: 'Offre du moment',
+    tags: ['Sur rendez-vous', 'Devis gratuit', 'Carte bancaire'],
+    facts: [],
+    demo: { org: 'Votre entreprise', tagline: 'Votre phrase d\'accroche', offer: 'Votre offre du moment',
+      catalog: 'Service principal | À partir de 50 €\nAutre service | Sur devis', hours: week('9h-18h', ''), tags: ['Devis gratuit'] },
+  },
+};
+const ASPECT = { round: 1, cover: 5 / 4, arch: 4 / 5, sign: 3 / 2, bold: 4 / 3 };
+const DAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+const GALLERY_MAX = 6;
+
+/* ---------- État : tout ce qui est sauvegardé dans la fiche ---------- */
+const blank = () => ({ country: 'France', hours: ['', '', '', '', '', '', ''], tags: [], accent: '', layout: '', theme: '', slug: '', useWhatsapp: false });
+// Réglages et valeurs par défaut : ils ne comptent pas comme du contenu saisi.
+const NOT_CONTENT = ['country', 'base', 'slug', 'accent', 'layout', 'theme', 'useWhatsapp'];
+const hasContent = () => !!photo.img || !!state.logo || state.gallery.length > 0 || Object.entries(state.values).some(([k, val]) =>
+  !NOT_CONTENT.includes(k) && (Array.isArray(val) ? val.some(x => x.trim()) : typeof val === 'string' && val.trim() !== ''));
+const state = { sector: 'barbier', values: blank(), logo: '', logoContact: '', gallery: [], slugTouched: false };
+const photo = { img: null, cx: .5, cy: .5, zoom: 1 };
+
+/* ---------- Utilitaires ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const vEsc = s => String(s).replace(/\\/g, '\\\\').replace(/,/g, '\\,').replace(/;/g, '\\;').replace(/\r?\n/g, '\\n');
+const fileSafe = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+const themeId = () => (THEMES[state.values.theme] ? state.values.theme : SECTORS[state.sector].themes[0]);
+const currentLayout = () => state.values.layout || THEMES[themeId()].layout;
+
+function normPhone(v) {
+  let s = v.replace(/[^\d+]/g, '');
+  if (s.startsWith('00')) s = '+' + s.slice(2);
+  else if (/^0\d{9}$/.test(s)) s = '+33' + s.slice(1);
+  else if (s && !s.startsWith('+')) s = '+' + s;
+  return s.replace(/^\+330/, '+33');
+}
+function fmtPhone(p) {
+  const m = p.match(/^\+33(\d)(\d{2})(\d{2})(\d{2})(\d{2})$/);
+  return m ? `+33 ${m[1]} ${m[2]} ${m[3]} ${m[4]} ${m[5]}` : p;
+}
+const phoneOk = p => (p.startsWith('+33') ? /^\+33\d{9}$/ : /^\+\d{8,15}$/).test(p);
+const webUrl = v => (!v ? '' : /^https?:\/\//i.test(v) ? v : 'https://' + v.replace(/^\/+/, ''));
+const SOCIAL = {
+  instagram: { label: 'Instagram', host: 'instagram.com', url: h => `https://www.instagram.com/${h}/` },
+  facebook: { label: 'Facebook', host: 'facebook.com', url: h => `https://www.facebook.com/${h}` },
+  tiktok: { label: 'TikTok', host: 'tiktok.com', url: h => `https://www.tiktok.com/@${h}` },
+};
+function socialUrl(key, v) {
+  if (!v) return '';
+  if (/^https?:\/\//i.test(v)) return v;
+  if (v.toLowerCase().includes(SOCIAL[key].host)) return 'https://' + v.replace(/^\/+/, '');
+  return SOCIAL[key].url(encodeURIComponent(v.replace(/^@/, '')));
+}
+const parseGps = v => {
+  const m = v.match(/(-?\d{1,3}\.\d+)\s*(?:,|%2C|\s)\s*(-?\d{1,3}\.\d+)/i);
+  return m ? `${m[1]},${m[2]}` : '';
+};
+const fontsQuery = families => [...new Set(families)].map(f => 'family=' + encodeURIComponent(f).replace(/%20/g, '+').replace(/%3A/g, ':').replace(/%40/g, '@').replace(/%3B/g, ';')).join('&');
+
+/* Horaires : "9h-12h, 14h30-19h" donne [[540,720],[870,1140]] en minutes */
+function parseHours(text) {
+  const re = /(\d{1,2})(?:[:h](\d{2})?)?\s*(?:-|–|à)\s*(\d{1,2})(?:[:h](\d{2})?)?/g;
+  const slots = [];
+  let m;
+  while ((m = re.exec(text))) {
+    const open = +m[1] * 60 + +(m[2] || 0);
+    let close = +m[3] * 60 + +(m[4] || 0);
+    if (close <= open) close += 1440; // Fermeture après minuit
+    slots.push([open, close]);
+  }
+  const valid = text.replace(re, '').replace(/[,;\s]|et/g, '') === '';
+  return { slots, valid };
+}
+const fmtMin = x => { x %= 1440; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
+
+/* Une ligne "Nom | Prix | Détail" ; "Titre :" ouvre une catégorie */
+function parseCatalog(text) {
+  const groups = [];
+  let group = null;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.endsWith(':') && !line.includes('|')) {
+      group = { title: line.slice(0, -1).trim(), items: [] };
+      groups.push(group);
+      continue;
+    }
+    if (!group) { group = { title: '', items: [] }; groups.push(group); }
+    const [name, price = '', detail = ''] = line.split('|').map(s => s.trim());
+    group.items.push({ name, price, detail });
+  }
+  return groups.filter(g => g.items.length);
+}
+
+/* Contraste : la couleur de marque est libre, le texte doit rester lisible */
+function lum(hex) {
+  const c = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255).map(v => (v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4));
+  return .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+}
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+
+/* ---------- Données de la carte ---------- */
+function collect() {
+  const s = SECTORS[state.sector], v = state.values;
+  const demo = !hasContent(); // Le modèle fictif ne sert que tant que la fiche est totalement vide.
+  const dm = s.demo;
+  const g = k => (v[k] || '').trim();
+  const pick = k => (demo ? dm[k] || '' : g(k));
+  const theme = THEMES[themeId()];
+
+  const org = pick('org'), first = pick('first'), last = pick('last');
+  const person = `${first} ${last}`.trim();
+  const title = (s.lead === 'person' && person) || org || person;
+  const subtitle = title === org ? person : org;
+  const phone = demo ? '+33500000000' : normPhone(g('phone'));
+  const street = demo ? '12 Grande Rue' : g('street');
+  const zip = demo ? '65000' : g('zip'), city = demo ? 'Tarbes' : g('city'), country = g('country');
+  const cityLine = [zip, city].filter(Boolean).join(' ');
+  const gpsRaw = g('gps'), gps = parseGps(gpsRaw);
+  let query = '';
+  if (gps) query = gps;
+  else if (street) query = [org, street, cityLine].filter(Boolean).join(', ');
+  else if (cityLine) query = [org, cityLine, country].filter(Boolean).join(', ');
+  const maps = query ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query) : '';
+
+  const whatsapp = demo ? phone : g('whatsapp') ? normPhone(g('whatsapp')) : v.useWhatsapp ? phone : '';
+  const links = s.links.map(l => ({ ...l, url: demo ? '#' : webUrl(g('l_' + l.k)) })).filter(l => l.url);
+  const hoursText = demo ? (dm.hours.length ? dm.hours : ['', '', '', '', '', '', '']) : v.hours;
+  const parsed = hoursText.map(t => parseHours((t || '').trim()));
+  const hasHours = parsed.some(p => p.slots.length);
+
+  const base = g('base'), slug = g('slug');
+  const baseUrl = base ? webUrl(base).replace(/\/*$/, '/') : '';
+
+  return {
+    demo, s, theme, sector: state.sector, org, first, last, person, title, subtitle, role: pick('role'), tagline: pick('tagline'),
+    kicker: pick('role') || (demo ? s.kicker : ''),
+    phone, whatsapp, street, zip, city, country, cityLine, gpsRaw, gps, maps, links,
+    email: demo ? '' : g('email'), website: demo ? '' : webUrl(g('website')), review: demo ? '#' : webUrl(g('review')),
+    instagram: demo ? '#' : socialUrl('instagram', g('instagram')), facebook: demo ? '' : socialUrl('facebook', g('facebook')), tiktok: demo ? '' : socialUrl('tiktok', g('tiktok')),
+    catalog: parseCatalog(pick('catalog')), offer: pick('offer'),
+    facts: s.facts.map(f => ({ label: f.label, value: pick(demo ? f.k : 'f_' + f.k) })).filter(f => f.value),
+    tags: demo ? dm.tags : (v.tags || []).filter(t => s.tags.includes(t)),
+    hours: hasHours ? parsed : null, hoursInvalid: !demo && parsed.some(p => !p.valid),
+    layout: v.layout || theme.layout, accent: v.accent || theme.accent,
+    url: baseUrl ? baseUrl + (slug ? slug + '/' : '') : '', slug,
+    fileName: fileSafe([org, person].filter(Boolean).join(' ')) || 'contact',
+  };
+}
+
+function validate(d) {
+  const e = [];
+  if (d.demo || !d.title) e.push("Indique le nom de l'établissement ou du contact.");
+  if (d.phone && !phoneOk(d.phone)) e.push('Le numéro de téléphone semble incorrect.');
+  if (d.whatsapp && d.whatsapp !== d.phone && !phoneOk(d.whatsapp)) e.push('Le numéro WhatsApp semble incorrect.');
+  if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) e.push("L'e-mail semble incorrect.");
+  if (d.gpsRaw && !d.gps) e.push('Coordonnées GPS non reconnues.');
+  if (d.hoursInvalid) e.push('Un horaire n\'est pas compris (format attendu : 9h-12h, 14h-19h).');
+  if (d.url && !d.slug) e.push('Indique le nom du dossier de la carte.');
+  return e;
+}
+
+/* ---------- vCard ---------- */
+function buildVcard(d, photoB64) {
+  const isCompany = !d.person;
+  const L = ['BEGIN:VCARD', 'VERSION:3.0', `N:${vEsc(d.last)};${vEsc(d.first)};;;`, `FN:${vEsc(d.person || d.org)}`];
+  if (d.org) L.push(`ORG:${vEsc(d.org)}`);
+  if (isCompany) L.push('X-ABShowAs:COMPANY');
+  if (d.role) L.push(`TITLE:${vEsc(d.role)}`);
+  if (d.phone) L.push(`TEL;TYPE=WORK,VOICE:${d.phone}`);
+  if (d.email) L.push(`EMAIL;TYPE=INTERNET:${d.email}`);
+  if (d.street) {
+    L.push(`ADR;TYPE=WORK:;;${vEsc(d.street)};${vEsc(d.city)};;${vEsc(d.zip)};${vEsc(d.country)}`);
+    L.push(`LABEL;TYPE=WORK:${[d.street, d.cityLine, d.country].filter(Boolean).map(vEsc).join('\\n')}`);
+  }
+  if (d.url) L.push(`URL:${d.url}`);
+  if (d.website) L.push(`URL;TYPE=Site web:${d.website}`);
+  for (const l of d.links) L.push(`URL;TYPE=${l.label.replace(/[;:,]/g, ' ')}:${l.url}`);
+  for (const key of Object.keys(SOCIAL)) {
+    if (!d[key]) continue;
+    L.push(`X-SOCIALPROFILE;TYPE=${key}:${d[key]}`);
+    L.push(`URL;TYPE=${SOCIAL[key].label}:${d[key]}`);
+  }
+  if (d.maps) L.push(`URL;TYPE=Google Maps:${d.maps}`);
+  if (photoB64) L.push(`PHOTO;ENCODING=b;TYPE=${photoB64.type}:${photoB64.data}`.match(/.{1,74}/g).join('\r\n '));
+  L.push('END:VCARD');
+  return L.join('\r\n') + '\r\n';
+}
+
+/* ---------- Page générée ---------- */
+function statusScript(hours) {
+  // Dans la carte : 0 = dimanche, comme Date.getDay(). Dans l'outil : 0 = lundi.
+  const H = [hours[6], ...hours.slice(0, 6)].map(p => p.slots);
+  return `<script>
+(function(){
+  var H=${JSON.stringify(H)},D=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+  var n=new Date(),d=n.getDay(),m=n.getHours()*60+n.getMinutes(),e=document.getElementById('status');
+  function f(x){x=x%1440;return ('0'+Math.floor(x/60)).slice(-2)+':'+('0'+x%60).slice(-2)}
+  function show(o,t){e.hidden=false;e.className='status '+(o?'open':'closed');e.textContent=t}
+  var row=document.querySelector('[data-day="'+d+'"]');if(row)row.className='today';
+  var y=H[(d+6)%7],i,j,s;
+  for(j=0;j<y.length;j++)if(y[j][1]>1440&&m<y[j][1]-1440)return show(true,'Ouvert · ferme à '+f(y[j][1]));
+  for(j=0;j<H[d].length;j++){s=H[d][j];if(m>=s[0]&&m<s[1])return show(true,'Ouvert · ferme à '+f(s[1]))}
+  for(i=0;i<8;i++){var l=H[(d+i)%7];for(j=0;j<l.length;j++){if(i>0||l[j][0]>m){
+    return show(false,'Fermé · ouvre '+(i===0?'à ':i===1?'demain à ':D[(d+i)%7]+' à ')+f(l[j][0]))}}}
+})();
+<\/script>`;
+}
+// Barre d'action flottante : elle apparaît quand les boutons du haut sont sortis de l'écran.
+const barScript = `<script>
+(function(){var b=document.getElementById('bar'),a=document.getElementById('actions');
+if(!b||!a||!('IntersectionObserver' in window))return;
+new IntersectionObserver(function(e){var x=e[0];b.classList.toggle('on',!x.isIntersecting&&x.boundingClientRect.top<0)}).observe(a)})();
+<\/script>`;
+
+/* Grille de 6 colonnes : 3 boutons par ligne, et la dernière ligne s'étire pour rester pleine. */
+function quickSpans(n) {
+  if (n === 1) return [6];
+  if (n === 2 || n === 4) return Array(n).fill(3);
+  const spans = Array(n).fill(2), rest = n % 3;
+  if (rest === 1) spans[n - 1] = 6;
+  if (rest === 2) { spans[n - 1] = 3; spans[n - 2] = 3; }
+  return spans;
+}
+
+function buildHtml(d, photoSrc, logoSrc, gallery = []) {
+  const s = d.s, t = d.theme, accent = d.accent;
+  const dark = lum(t.bg) < .2;
+  const onAccent = contrast(accent, '#ffffff') >= contrast(accent, '#111111') ? '#ffffff' : '#111111';
+  const accentText = contrast(accent, t.bg) >= 3 ? accent : t.text;
+  const accentSurface = contrast(accent, t.surface) >= 3 ? accent : t.text;
+  const title = esc(d.title), who = esc(d.org || d.person);
+  const pageTitle = (d.subtitle ? `${title} | ${esc(d.subtitle)}` : title) || 'Carte digitale';
+  const desc = esc([d.tagline, d.city].filter(Boolean).join(' - ') || `Carte de contact digitale de ${d.title}`);
+  const og = d.url ? `
+  <meta property="og:url" content="${esc(d.url)}">${photoSrc ? `
+  <meta property="og:image" content="${esc(d.url)}photo.jpg">` : ''}` : '';
+  const fonts = fontsQuery([`${t.display}:wght@${t.w}`, `${t.body}:wght@400;500;600;700`]);
+  const h1 = d.title.length <= 14 ? 1 : d.title.length <= 22 ? .82 : .68;
+  const upper = t.upper ? 'text-transform: uppercase;' : '';
+  const ext = l => (l.ext ? ' target="_blank" rel="noopener noreferrer"' : '');
+  let n = 0;
+  const rise = () => `style="--i:${n++}"`;
+
+  // Bouton principal : uniquement si un lien du métier a été rempli.
+  const firstLink = d.links[0];
+  const cta = firstLink ? { href: firstLink.url, label: firstLink.label, icon: firstLink.icon, ext: true } : null;
+  const hasContact = d.phone || d.email || d.street;
+
+  const quick = [];
+  if (d.phone) quick.push({ href: `tel:${d.phone}`, label: 'Appeler', icon: 'phone', aria: `Appeler ${who}` });
+  if (d.whatsapp) quick.push({ href: `https://wa.me/${d.whatsapp.slice(1)}?text=${encodeURIComponent(s.waText)}`, ext: true, label: 'WhatsApp', icon: 'whatsapp', aria: `Contacter ${who} sur WhatsApp` });
+  if (d.maps) quick.push({ href: d.maps, ext: true, label: 'Itinéraire', icon: 'pin', aria: `Itinéraire vers ${who}` });
+  for (const l of d.links.slice(1)) quick.push({ href: l.url, ext: true, label: l.label, icon: l.icon });
+  for (const key of Object.keys(SOCIAL)) if (d[key]) quick.push({ href: d[key], ext: true, label: SOCIAL[key].label, icon: key, aria: `Ouvrir ${SOCIAL[key].label} de ${who}` });
+  if (d.website) quick.push({ href: d.website, ext: true, label: 'Site web', icon: 'globe' });
+  if (d.email) quick.push({ href: `mailto:${d.email}`, label: 'E-mail', icon: 'mail' });
+  const spans = quickSpans(quick.length);
+  const quickHtml = quick.map((l, i) => `<a class="q" style="--s:${spans[i]}" href="${esc(l.href)}"${ext(l)}${l.aria ? ` aria-label="${l.aria}"` : ''}><span class="ic">${svg(l.icon)}</span><span>${esc(l.label)}</span></a>`).join('\n        ');
+
+  const heading = text => `<div class="sec-h"><h2>${esc(text)}</h2></div>`;
+  const itemHtml = i => `<li class="item"><div class="line"><span class="name">${esc(i.name)}</span>${i.price ? `<span class="dots"></span><span class="price">${esc(i.price)}</span>` : ''}</div>${i.detail ? `<p class="detail">${esc(i.detail)}</p>` : ''}</li>`;
+  const list = g => `<ul class="items${g.title ? '' : ' flat'}">${g.items.map(itemHtml).join('')}</ul>`;
+  const catalogHtml = d.catalog.length ? `
+    <section class="sec rise" ${rise()} id="carte">
+      ${heading(s.catalog)}
+      <div class="panel">${d.catalog.map((g, i) => (g.title ? `<details class="group"${i === 0 ? ' open' : ''}><summary>${esc(g.title)}</summary>${list(g)}</details>` : list(g))).join('')}</div>
+    </section>` : '';
+
+  const galleryHtml = gallery.length ? `
+    <section class="sec g rise" ${rise()}>
+      ${heading('Galerie')}
+      <div class="gallery${gallery.length === 1 ? ' one' : ''}">${gallery.map((src, i) => `<img src="${esc(src)}" alt="Photo ${i + 1} de ${who}" loading="lazy">`).join('')}</div>
+    </section>` : '';
+
+  const factsHtml = d.facts.length ? `
+    <section class="sec rise" ${rise()}>
+      ${heading('Infos pratiques')}
+      <div class="panel">${d.facts.map(f => `<div class="fact"><span>${esc(f.label)}</span><strong>${esc(f.value)}</strong></div>`).join('')}</div>
+    </section>` : '';
+
+  const hoursHtml = d.hours ? `
+    <section class="sec rise" ${rise()}>
+      ${heading('Horaires')}
+      <div class="panel hours"><table>${d.hours.map((p, i) => (p.slots.length ? `<tr data-day="${(i + 1) % 7}"><th scope="row">${DAYS[i]}</th><td>${p.slots.map(x => `${fmtMin(x[0])} – ${fmtMin(x[1])}`).join('<br>')}</td></tr>` : '')).join('')}</table></div>
+    </section>` : '';
+
+  const addressLines = d.street ? [d.street, d.cityLine].filter(Boolean) : d.cityLine ? [d.cityLine] : [];
+  const placeHtml = addressLines.length ? `
+    <section class="sec rise" ${rise()}>
+      ${heading('Adresse')}
+      <div class="panel place"><span class="ic">${svg('pin')}</span><p>${addressLines.map(esc).join('<br>')}</p>${d.maps ? `<a href="${esc(d.maps)}" target="_blank" rel="noopener noreferrer">Itinéraire</a>` : ''}</div>
+    </section>` : '';
+
+  const barMain = cta
+    ? `<a class="btn main" href="${esc(cta.href)}"${ext(cta)}>${esc(cta.label)}</a>`
+    : hasContact ? `<a class="btn main" href="contact.vcf" download="${esc(d.fileName)}.vcf">Ajouter aux contacts</a>` : '';
+  const hasBar = !!(barMain || d.phone);
+  const barHtml = hasBar ? `
+  <div class="bar" id="bar">
+    ${d.phone ? `<a class="btn call" href="tel:${esc(d.phone)}" aria-label="Appeler ${who}">${svg('phone')}</a>` : ''}
+    ${barMain}
+  </div>` : '';
+
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="${t.bg}">
+  <meta name="description" content="${desc}">
+  <meta name="format-detection" content="telephone=no">
+  <meta property="og:title" content="${pageTitle}">
+  <meta property="og:description" content="${desc}">
+  <meta property="og:type" content="website">${og}
+  <title>${pageTitle}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?${esc(fonts)}&amp;display=swap">
+  <style>
+    :root {
+      --bg: ${t.bg}; --surface: ${t.surface}; --text: ${t.text}; --muted: ${t.muted};
+      --accent: ${accent}; --on-accent: ${onAccent}; --accent-text: ${accentText}; --accent-surface: ${accentSurface};
+      --display: "${t.display}", Georgia, serif; --body: "${t.body}", -apple-system, "Segoe UI", Roboto, sans-serif;
+      --line: color-mix(in srgb, var(--text) 12%, transparent);
+      --tint: color-mix(in srgb, var(--accent) 15%, var(--surface));
+      --r: ${t.radius}px; --r-btn: ${Math.min(t.radius, 14)}px;
+      --shadow: 0 1px 2px rgba(0,0,0,${dark ? '.3' : '.05'}), 0 10px 28px -16px rgba(0,0,0,${dark ? '.7' : '.22'});
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { background: var(--bg); -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+    body { font-family: var(--body); color: var(--text); background: var(--bg); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+    .wrap { position: relative; max-width: 440px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; background: var(--bg); padding-bottom: calc(${hasBar ? 100 : 40}px + env(safe-area-inset-bottom)); overflow-x: clip; }
+    svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* En-tête */
+    .hero { position: relative; isolation: isolate; display: flex; flex-direction: column; }
+    .hero::after { content: ""; position: absolute; inset: 0 0 auto; height: 340px; z-index: -1; pointer-events: none; background: radial-gradient(90% 70% at 50% 0, color-mix(in srgb, var(--accent) 22%, transparent), transparent 72%); }
+    .ornament { flex: none; height: ${t.oh}; background: ${t.ornament}; }
+    .media { position: relative; overflow: hidden; background: var(--surface); }
+    .media img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .identity { position: relative; z-index: 1; padding: 22px 24px 0; text-align: center; }
+    .logo { display: block; width: 60px; height: 60px; object-fit: contain; margin: 0 auto 14px; padding: 6px; background: #fff; border-radius: calc(var(--r) * .7 + 6px); box-shadow: var(--shadow); }
+    .no-media .logo { width: 88px; height: 88px; }
+    .kicker { display: inline-flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--accent-text); }
+    .kicker::before, .kicker::after { content: ""; width: 18px; height: 1px; background: currentColor; opacity: .55; }
+    h1 { margin-top: 8px; font-family: var(--display); font-weight: ${t.w}; font-size: calc(40px * ${h1}); line-height: 1.04; letter-spacing: ${t.tracking}; ${upper} overflow-wrap: anywhere; text-wrap: balance; }
+    .sub { margin-top: 8px; font-size: 14px; font-weight: 600; }
+    .tagline { max-width: 32ch; margin: 10px auto 0; color: var(--muted); font-size: 15.5px; text-wrap: balance; }
+    .status { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; padding: 6px 13px; font-size: 12.5px; font-weight: 600; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; box-shadow: var(--shadow); }
+    .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #d64545; box-shadow: 0 0 0 3px rgba(214,69,69,.22); }
+    .status.open::before { background: #1fa463; box-shadow: 0 0 0 3px rgba(31,164,99,.25); animation: pulse 2.2s ease-in-out infinite; }
+    @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(31,164,99,0); } }
+
+    /* Mises en page */
+    .l-round .media { width: 144px; height: 144px; margin: 42px auto 0; padding: 4px; border-radius: 50%; background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 20%, var(--bg))); box-shadow: 0 20px 44px -20px color-mix(in srgb, var(--accent) 75%, #000); }
+    .l-round .media img { border-radius: 50%; border: 3px solid var(--bg); }
+    .l-cover .hero::after, .l-sign .hero::after, .l-bold .hero::after { display: none; }
+    .l-cover .media { aspect-ratio: 5 / 4; }
+    .l-cover .media::after { content: ""; position: absolute; inset: 52% 0 -1px; background: linear-gradient(transparent, var(--bg)); }
+    .l-cover .identity { margin-top: -36px; }
+    .l-cover .logo, .l-bold .logo { width: 78px; height: 78px; border: 4px solid var(--bg); }
+    .l-arch .media { width: 64%; aspect-ratio: 4 / 5; margin: 40px auto 0; border-radius: 999px 999px var(--r) var(--r); box-shadow: var(--shadow); }
+    .l-arch .hero::before { content: ""; position: absolute; top: 25px; left: 50%; translate: -50% 0; width: calc(64% + 24px); aspect-ratio: 4 / 5; border: 1px solid var(--accent); border-radius: 999px 999px calc(var(--r) + 8px) calc(var(--r) + 8px); opacity: .5; }
+    .l-sign .ornament { order: -2; }
+    .l-sign .identity { order: -1; margin: 22px 18px 0; padding: 24px 18px 26px; background: var(--surface); border: 1.5px solid var(--accent); outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 4px; border-radius: var(--r); box-shadow: var(--shadow); }
+    .l-sign .media { aspect-ratio: 3 / 2; margin: 24px 18px 0; border-radius: var(--r); box-shadow: var(--shadow); }
+    .l-bold .media { aspect-ratio: 4 / 3; clip-path: polygon(0 0, 100% 0, 100% 86%, 0 100%); }
+    .l-bold .identity { padding-top: 10px; text-align: left; }
+    .l-bold .kicker::before, .l-bold .kicker::after { display: none; }
+    .l-bold h1 { font-size: calc(58px * ${h1}); line-height: .94; }
+    .l-bold .logo { margin: 0 0 14px; }
+    .l-bold .tagline { margin-left: 0; }
+    .no-media .identity { padding-top: 46px; }
+    .no-media.l-cover .identity { margin-top: 0; }
+    .no-media.l-sign .identity { padding-top: 24px; }
+    .no-media.l-arch .hero::before { display: none; }
+
+    /* Actions */
+    .actions { display: grid; gap: 10px; padding: 26px 20px 0; }
+    .btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; padding: 14px 18px; border-radius: var(--r-btn); font-size: 15.5px; font-weight: 700; letter-spacing: .01em; transition: transform .15s ease; }
+    .btn.main { background: var(--accent); color: var(--on-accent); box-shadow: 0 14px 30px -16px color-mix(in srgb, var(--accent) 85%, #000); }
+    .btn.alt { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+    .btn:active, .q:active { transform: scale(.98); }
+    .quick { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; padding: 12px 20px 0; }
+    .q { grid-column: span var(--s, 2); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px 12px; font-size: 12.5px; font-weight: 600; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); transition: transform .15s ease; }
+    .ic { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--tint); color: var(--accent-surface); }
+    .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 18px 20px 0; list-style: none; }
+    .chips li { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px 7px 10px; font-size: 12.5px; font-weight: 600; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; }
+    .chips svg { width: 14px; height: 14px; stroke-width: 2.6; color: var(--accent-surface); }
+
+    .offer { position: relative; overflow: hidden; margin: 26px 20px 0; padding: 18px 18px 18px 62px; background: var(--accent); color: var(--on-accent); border-radius: var(--r); }
+    .offer > svg { position: absolute; left: 20px; top: 50%; translate: 0 -50%; width: 26px; height: 26px; }
+    .offer::after { content: ""; position: absolute; right: -34px; top: -34px; width: 130px; height: 130px; border-radius: 50%; background: color-mix(in srgb, var(--on-accent) 10%, transparent); }
+    .offer small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; opacity: .82; }
+    .offer strong { display: block; margin-top: 3px; font-size: 16px; line-height: 1.35; }
+
+    /* Rubriques */
+    .sec { margin: 36px 20px 0; }
+    .sec-h { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .sec-h::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    .sec-h h2 { font-family: var(--display); font-weight: ${t.w}; font-size: 24px; line-height: 1.1; letter-spacing: ${t.tracking}; ${upper} }
+    .panel { padding: 4px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+    details.group + details.group, details.group + .items, .items + details.group { border-top: 1px solid var(--line); }
+    summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 0; font-weight: 700; cursor: pointer; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--accent-surface); border-bottom: 2px solid var(--accent-surface); rotate: 45deg; translate: 0 -3px; transition: rotate .2s ease; }
+    details[open] > summary::after { rotate: 225deg; translate: 0 2px; }
+    .items { list-style: none; padding-bottom: 8px; }
+    .items.flat { padding-top: 6px; }
+    .item { padding: 11px 0; }
+    .item + .item { border-top: 1px dashed var(--line); }
+    .t-leaders .item + .item { border-top: 0; }
+    .line { display: flex; align-items: baseline; gap: 10px; }
+    .name { font-weight: 600; }
+    .dots { flex: 1; min-width: 14px; }
+    .t-leaders .dots { border-bottom: 1.5px dotted color-mix(in srgb, var(--muted) 70%, transparent); translate: 0 -4px; }
+    .price { font-weight: 700; color: var(--accent-surface); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .detail { margin-top: 2px; color: var(--muted); font-size: 13.5px; }
+    .sec.g { margin-left: 0; margin-right: 0; }
+    .sec.g .sec-h { margin-left: 20px; margin-right: 20px; }
+    .gallery { display: flex; gap: 10px; padding: 0 20px 6px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; scrollbar-width: none; }
+    .gallery::-webkit-scrollbar { display: none; }
+    .gallery img { flex: 0 0 74%; aspect-ratio: 4 / 5; object-fit: cover; background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow); scroll-snap-align: start; }
+    .gallery.one img { flex-basis: 100%; }
+    .fact { display: flex; justify-content: space-between; gap: 16px; padding: 13px 0; font-size: 14.5px; }
+    .fact + .fact { border-top: 1px solid var(--line); }
+    .fact span { color: var(--muted); }
+    .fact strong { text-align: right; font-weight: 600; }
+    .hours table { width: 100%; margin: 4px 0; border-collapse: collapse; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+    .hours th, .hours td { padding: 10px 0; vertical-align: top; }
+    .hours tr + tr th, .hours tr + tr td { border-top: 1px solid var(--line); }
+    .hours th { text-align: left; font-weight: 500; color: var(--muted); }
+    .hours td { text-align: right; font-weight: 600; }
+    .hours tr.today th, .hours tr.today td { color: var(--accent-surface); font-weight: 700; }
+    .place { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+    .place p { flex: 1; font-size: 14.5px; line-height: 1.45; }
+    .place a { font-size: 13.5px; font-weight: 700; color: var(--accent-surface); white-space: nowrap; }
+    .review { margin: 30px 20px 0; }
+    .review .btn svg { color: var(--accent-surface); }
+    .foot { margin-top: 30px; padding: 0 24px; text-align: center; color: var(--muted); font-size: 13px; }
+
+    /* Barre flottante */
+    .bar { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 10; display: flex; gap: 8px; width: min(416px, calc(100% - 24px)); padding: 8px; background: color-mix(in srgb, var(--surface) 94%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border: 1px solid var(--line); border-radius: calc(var(--r-btn) + 8px); box-shadow: 0 20px 44px -18px rgba(0,0,0,.55); translate: -50% 150%; transition: translate .4s cubic-bezier(.2,.8,.2,1); }
+    .bar.on { translate: -50% 0; }
+    .bar .btn { flex: 1; min-height: 48px; box-shadow: none; }
+    .bar .call { flex: none; width: 48px; padding: 0; background: var(--tint); color: var(--accent-surface); }
+
+    /* Apparition */
+    .rise { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+    @keyframes rise { from { opacity: 0; translate: 0 14px; } }
+    a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
+    @media (min-width: 520px) {
+      html { background: color-mix(in srgb, var(--bg) 82%, #000); }
+      body { background: transparent; padding: 32px 0; }
+      .wrap { min-height: 0; border-radius: 30px; overflow: hidden; box-shadow: 0 40px 90px -40px rgba(0,0,0,.5); }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap l-${d.layout}${photoSrc ? '' : ' no-media'}${t.leaders ? ' t-leaders' : ''}">
+    <header class="hero">
+      <div class="ornament"></div>
+      ${photoSrc ? `<div class="media rise" ${rise()}><img src="${esc(photoSrc)}" alt="${who}"></div>` : ''}
+      <div class="identity rise" ${rise()}>
+        ${logoSrc ? `<img class="logo" src="${esc(logoSrc)}" alt="">` : ''}
+        ${d.kicker ? `<p class="kicker">${esc(d.kicker)}</p>` : ''}
+        ${title ? `<h1>${title}</h1>` : ''}
+        ${d.subtitle ? `<p class="sub">${esc(d.subtitle)}</p>` : ''}
+        ${d.tagline ? `<p class="tagline">${esc(d.tagline)}</p>` : ''}
+        ${d.hours ? '<p id="status" class="status" hidden></p>' : ''}
+      </div>
+    </header>
+${cta || hasContact ? `
+    <div class="actions rise" id="actions" ${rise()}>
+      ${cta ? `<a class="btn main" href="${esc(cta.href)}"${ext(cta)}>${svg(cta.icon)}${esc(cta.label)}</a>` : ''}
+      ${hasContact ? `<a class="btn ${cta ? 'alt' : 'main'}" href="contact.vcf" download="${esc(d.fileName)}.vcf">${svg('user')}Ajouter aux contacts</a>` : ''}
+    </div>` : ''}${quick.length ? `
+    <nav class="quick rise" ${rise()} aria-label="Contact rapide">
+        ${quickHtml}
+    </nav>` : ''}${d.tags.length ? `
+    <ul class="chips rise" ${rise()}>${d.tags.map(x => `<li>${svg('check')}${esc(x)}</li>`).join('')}</ul>` : ''}${d.offer ? `
+    <div class="offer rise" ${rise()}>${svg('tag')}<small>${esc(s.offer)}</small><strong>${esc(d.offer)}</strong></div>` : ''}
+${catalogHtml}${galleryHtml}${factsHtml}${hoursHtml}${placeHtml}${d.review ? `
+    <div class="review rise" ${rise()}><a class="btn alt" href="${esc(d.review)}" target="_blank" rel="noopener noreferrer">${svg('star')}Laisser un avis Google</a></div>` : ''}
+    ${d.phone ? `<p class="foot">${esc(fmtPhone(d.phone))}</p>` : ''}
+  </div>${barHtml}
+${d.hours ? statusScript(d.hours) : ''}${hasBar ? barScript : ''}
+</body>
+</html>
+`;
+}
+
+/* ---------- ZIP ---------- */
+const CRC_TABLE = new Uint32Array(256).map((_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(bytes) {
+  let c = ~0;
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 255] ^ (c >>> 8);
+  return ~c >>> 0;
+}
+function makeZip(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  const now = new Date();
+  const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const pack = (...fields) => {
+    const out = new DataView(new ArrayBuffer(fields.reduce((n, f) => n + f[1], 0)));
+    let i = 0;
+    for (const [val, size] of fields) { size === 2 ? out.setUint16(i, val, true) : out.setUint32(i, val, true); i += size; }
+    return new Uint8Array(out.buffer);
+  };
+  let offset = 0;
+  for (const { name, data } of files) {
+    const n = enc.encode(name), crc = crc32(data);
+    const common = [[0x0800, 2], [0, 2], [time, 2], [date, 2], [crc, 4], [data.length, 4], [data.length, 4], [n.length, 2], [0, 2]];
+    const local = pack([0x04034b50, 4], [20, 2], ...common);
+    parts.push(local, n, data);
+    central.push(pack([0x02014b50, 4], [20, 2], [20, 2], ...common, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]), n);
+    offset += local.length + n.length + data.length;
+  }
+  const cdSize = central.reduce((s, c) => s + c.length, 0);
+  const end = pack([0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [cdSize, 4], [offset, 4], [0, 2]);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+
+/* ---------- Photo principale ---------- */
+const cropCanvas = $('cropCanvas');
+const aspect = () => ASPECT[currentLayout()];
+
+function cropBox() {
+  const { img, cx, cy, zoom } = photo, ar = aspect();
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const w = Math.min(iw, ih * ar) / zoom, h = w / ar;
+  const sx = Math.min(Math.max(cx * iw - w / 2, 0), iw - w);
+  const sy = Math.min(Math.max(cy * ih - h / 2, 0), ih - h);
+  photo.cx = (sx + w / 2) / iw;
+  photo.cy = (sy + h / 2) / ih;
+  return { sx, sy, w, h };
+}
+function exportPhoto(width, quality, square = false) {
+  const b = cropBox();
+  if (square) { const side = Math.min(b.w, b.h); b.sx += (b.w - side) / 2; b.sy += (b.h - side) / 2; b.w = b.h = side; }
+  const c = document.createElement('canvas');
+  c.width = width; c.height = Math.round(width * b.h / b.w);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(photo.img, b.sx, b.sy, b.w, b.h, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', quality);
+}
+function drawCrop() {
+  if (!photo.img) return;
+  const { sx, sy, w, h } = cropBox();
+  cropCanvas.width = 480; cropCanvas.height = Math.round(480 / aspect());
+  const ctx = cropCanvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(photo.img, sx, sy, w, h, 0, 0, cropCanvas.width, cropCanvas.height);
+}
+function setPhoto(src, onError) {
+  const img = new Image();
+  img.onload = () => {
+    photo.img = img; photo.zoom = 1; photo.cx = .5; photo.cy = .35;
+    $('zoom').value = 1;
+    $('drop').style.display = 'none';
+    $('crop').classList.add('on');
+    drawCrop(); refresh();
+  };
+  img.onerror = onError;
+  img.src = src;
+}
+function clearPhoto() {
+  photo.img = null;
+  $('crop').classList.remove('on');
+  $('drop').style.display = '';
+}
+function loadPhoto(file) {
+  if (!file) return;
+  setPhoto(URL.createObjectURL(file), () => showErrors(["Image illisible. Les photos HEIC de l'iPhone doivent être converties en JPEG."]));
+}
+function loadLogo(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, 320 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    setLogo(c.toDataURL('image/png'));
+  };
+  img.onerror = () => showErrors(['Logo illisible.']);
+  img.src = url;
+}
+function setLogo(data) {
+  state.logo = data;
+  state.logoContact = '';
+  if (data) {
+    // Version légère pour la fiche contact : certains téléphones refusent les vCard trop lourdes.
+    const img = new Image();
+    img.onload = () => {
+      const size = 200, c = document.createElement('canvas');
+      c.width = c.height = size;
+      const ctx = c.getContext('2d'), k = Math.min(size / img.naturalWidth, size / img.naturalHeight);
+      const w = img.naturalWidth * k, h = img.naturalHeight * k;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      state.logoContact = c.toDataURL('image/jpeg', .8).split(',')[1];
+    };
+    img.src = data;
+  }
+  $('logoPreview').src = data || '';
+  $('logoPreview').style.display = data ? 'block' : 'none';
+  $('removeLogo').hidden = !data;
+  $('pickLogo').textContent = data ? 'Changer le logo' : 'Ajouter un logo';
+  refresh();
+}
+
+/* ---------- Galerie : recadrage automatique en portrait 4:5 ---------- */
+function galleryFromFile(file) {
+  return new Promise(resolve => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const iw = img.naturalWidth, ih = img.naturalHeight, ar = 4 / 5;
+      const w = Math.min(iw, ih * ar), h = w / ar;
+      const c = document.createElement('canvas');
+      c.width = 900; c.height = 1125;
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, (iw - w) / 2, (ih - h) / 2, w, h, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', .8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+    img.src = url;
+  });
+}
+async function addGallery(files) {
+  const room = GALLERY_MAX - state.gallery.length;
+  const picked = [...files].slice(0, Math.max(0, room));
+  const done = (await Promise.all(picked.map(galleryFromFile))).filter(Boolean);
+  state.gallery.push(...done);
+  const errors = [];
+  if (done.length < picked.length) errors.push('Une photo de la galerie est illisible.');
+  if (files.length > room) errors.push(`La galerie est limitée à ${GALLERY_MAX} photos.`);
+  showErrors(errors);
+  renderGallery(); refresh();
+}
+function renderGallery() {
+  $('gal').innerHTML = state.gallery.map((src, i) => `<div class="gthumb"><img src="${src}" alt="Photo ${i + 1}"><button type="button" data-del="${i}" aria-label="Retirer la photo ${i + 1}">×</button></div>`).join('');
+  $('addGal').disabled = state.gallery.length >= GALLERY_MAX;
+}
+$('addGal').addEventListener('click', () => $('galFile').click());
+$('galFile').addEventListener('change', e => { addGallery(e.target.files); e.target.value = ''; });
+$('gal').addEventListener('click', e => {
+  const b = e.target.closest('[data-del]');
+  if (!b) return;
+  state.gallery.splice(+b.dataset.del, 1);
+  renderGallery(); refresh();
+});
+
+$('file').addEventListener('change', e => { loadPhoto(e.target.files[0]); e.target.value = ''; });
+$('changePhoto').addEventListener('click', () => $('file').click());
+$('removePhoto').addEventListener('click', () => { clearPhoto(); refresh(); });
+$('pickLogo').addEventListener('click', () => $('logoFile').click());
+$('logoFile').addEventListener('change', e => { loadLogo(e.target.files[0]); e.target.value = ''; });
+$('removeLogo').addEventListener('click', () => setLogo(''));
+$('zoom').addEventListener('input', e => { photo.zoom = +e.target.value; drawCrop(); refresh(); });
+for (const t of ['dragenter', 'dragover']) $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.add('over'); });
+for (const t of ['dragleave', 'drop']) $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.remove('over'); });
+$('drop').addEventListener('drop', e => loadPhoto(e.dataTransfer.files[0]));
+let drag = null;
+cropCanvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cropCanvas.setPointerCapture?.(e.pointerId); });
+cropCanvas.addEventListener('pointermove', e => {
+  if (!drag || !photo.img) return;
+  const px = cropBox().w / cropCanvas.clientWidth;
+  photo.cx -= (e.clientX - drag.x) * px / photo.img.naturalWidth;
+  photo.cy -= (e.clientY - drag.y) * px / photo.img.naturalHeight;
+  drag = { x: e.clientX, y: e.clientY };
+  drawCrop(); refresh();
+});
+cropCanvas.addEventListener('pointerup', () => { drag = null; });
+
+/* ---------- Formulaire ---------- */
+function renderSectors() {
+  $('sectors').innerHTML = Object.entries(SECTORS).map(([id, s]) =>
+    `<button type="button" class="sector" data-sector="${id}" aria-pressed="${id === state.sector}"><span aria-hidden="true">${s.icon}</span>${esc(s.label)}</button>`).join('');
+}
+function themeCard(id, recommended) {
+  const t = THEMES[id];
+  return `<button type="button" class="theme" data-theme="${id}" aria-pressed="${id === themeId()}">
+    <span class="mini" style="background:${t.bg};color:${t.text}"><span style="background:${t.ornament === 'none' ? t.accent : t.ornament}"></span><b style="font-family:'${t.display}',Georgia,serif;font-weight:${t.w}">Aa</b><i style="background:${t.accent};box-shadow:0 0 0 4px ${t.surface}"></i></span>
+    <span class="nm">${esc(t.label)}${recommended ? '<em>Conseillé</em>' : ''}</span>
+  </button>`;
+}
+function renderThemes() {
+  const rec = SECTORS[state.sector].themes;
+  $('themesRec').innerHTML = rec.map(id => themeCard(id, true)).join('');
+  $('themesAll').innerHTML = Object.keys(THEMES).filter(id => !rec.includes(id)).map(id => themeCard(id, false)).join('');
+}
+function renderSectorForm() {
+  const s = SECTORS[state.sector], v = state.values;
+  $('sectorLinks').innerHTML = s.links.map(l => `<div><label class="field-label" for="l_${l.k}">${esc(l.label)}</label><input type="text" id="l_${l.k}" data-k="l_${l.k}" placeholder="${esc(l.hint)}" autocomplete="off"></div>`).join('');
+  $('sectorFacts').innerHTML = s.facts.map(f => `<div><label class="field-label" for="f_${f.k}">${esc(f.label)}</label><input type="text" id="f_${f.k}" data-k="f_${f.k}" placeholder="${esc(f.placeholder)}" autocomplete="off"></div>`).join('');
+  $('sectorTags').innerHTML = s.tags.map(t => `<label class="check"><input type="checkbox" data-tag="${esc(t)}"${(v.tags || []).includes(t) ? ' checked' : ''}> ${esc(t)}</label>`).join('');
+  $('catalogTitle').textContent = s.catalog;
+  $('offerLabel').textContent = s.offer;
+  $('catalog').placeholder = s.demo.catalog;
+  $('offer').placeholder = s.demo.offer;
+  $('tagline').placeholder = s.demo.tagline;
+  $('org').placeholder = s.demo.org;
+  $('role').placeholder = s.demo.role || '';
+  renderThemes();
+  syncInputs();
+  drawCrop();
+}
+function syncInputs() {
+  const v = state.values;
+  document.querySelectorAll('[data-k]').forEach(el => { el.value = v[el.dataset.k] || ''; });
+  document.querySelectorAll('[data-hour]').forEach(el => { el.value = v.hours[+el.dataset.hour] || ''; });
+  $('useWhatsapp').checked = !!v.useWhatsapp;
+  $('layout').value = v.layout || '';
+  $('accent').value = v.accent || THEMES[themeId()].accent;
+  $('slug').value = v.slug || '';
+}
+$('hours').innerHTML = DAYS.map((d, i) => `<div class="hours-row"><label class="field-label" style="margin:0" for="h${i}">${d}</label><input type="text" id="h${i}" data-hour="${i}" autocomplete="off"></div>`).join('');
+
+$('sectors').addEventListener('click', e => {
+  const b = e.target.closest('[data-sector]');
+  if (!b) return;
+  state.sector = b.dataset.sector;
+  // Nouveau métier : on repart sur son style conseillé.
+  state.values.theme = ''; state.values.accent = ''; state.values.layout = '';
+  renderSectors(); renderSectorForm(); refresh();
+});
+for (const id of ['themesRec', 'themesAll']) {
+  $(id).addEventListener('click', e => {
+    const b = e.target.closest('[data-theme]');
+    if (!b) return;
+    state.values.theme = b.dataset.theme; state.values.accent = ''; state.values.layout = '';
+    renderThemes(); syncInputs(); drawCrop(); refresh();
+  });
+}
+function autoSlug() {
+  const v = state.values;
+  if (!state.slugTouched) {
+    v.slug = fileSafe(v.org || `${v.first || ''} ${v.last || ''}`).toUpperCase();
+    $('slug').value = v.slug;
+  }
+}
+document.addEventListener('input', e => {
+  const el = e.target, v = state.values;
+  if (el.dataset.k) { v[el.dataset.k] = el.value; if (['org', 'first', 'last'].includes(el.dataset.k)) autoSlug(); }
+  else if (el.dataset.hour) v.hours[+el.dataset.hour] = el.value;
+  else if (el.id === 'slug') { v.slug = el.value; state.slugTouched = true; }
+  else if (el.id === 'accent') v.accent = el.value;
+  else if (el.id === 'base') { v.base = el.value; try { localStorage.setItem(BASE_KEY, el.value); } catch {} }
+  refresh();
+});
+document.addEventListener('change', e => {
+  const el = e.target, v = state.values;
+  if (el.dataset.tag) v.tags = el.checked ? [...(v.tags || []), el.dataset.tag] : v.tags.filter(t => t !== el.dataset.tag);
+  else if (el.id === 'useWhatsapp') v.useWhatsapp = el.checked;
+  else if (el.id === 'layout') { v.layout = el.value; drawCrop(); }
+  else return;
+  refresh();
+});
+$('accentReset').addEventListener('click', () => { state.values.accent = ''; syncInputs(); refresh(); });
+$('insertModel').addEventListener('click', () => {
+  const v = state.values, model = SECTORS[state.sector].demo.catalog;
+  if (v.catalog && v.catalog.trim() && !confirm('Remplacer ta liste actuelle par le modèle ?')) return;
+  v.catalog = model; $('catalog').value = model; refresh();
+});
+$('copyHours').addEventListener('click', () => {
+  const v = state.values;
+  for (let i = 1; i < 6; i++) v.hours[i] = v.hours[0];
+  syncInputs(); refresh();
+});
+function resetAll() {
+  const base = state.values.base;
+  state.values = blank(); state.values.base = base; state.slugTouched = false;
+  state.gallery = [];
+  clearPhoto();
+  setLogo('');
+  renderGallery();
+  $('next').classList.remove('on');
+  $('pubLog').textContent = '';
+  showErrors([]);
+  renderSectorForm(); refresh();
+}
+$('reset').addEventListener('click', resetAll);
+
+/* ---------- Sauvegarde de la fiche (images incluses) ---------- */
+$('saveCard').addEventListener('click', () => {
+  const data = {
+    version: 2, sector: state.sector, values: { ...state.values, base: undefined },
+    logo: state.logo, photo: photo.img ? exportPhoto(1000, .85) : '', gallery: state.gallery, slugTouched: state.slugTouched,
+  };
+  const name = fileSafe(state.values.org || `${state.values.first || ''} ${state.values.last || ''}`) || 'carte';
+  saveBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `fiche-${name}.json`);
+});
+$('openCard').addEventListener('click', () => $('openFile').click());
+$('openFile').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try { applyCard(JSON.parse(await file.text())); }
+  catch { showErrors(["Ce fichier n'est pas une fiche valide."]); }
+});
+function applyCard(data) {
+  if (!SECTORS[data.sector] || !data.values) throw new Error('Fiche invalide');
+  const base = state.values.base;
+  state.sector = data.sector;
+  state.values = { ...blank(), ...data.values, base };
+  state.slugTouched = !!data.slugTouched;
+  state.gallery = Array.isArray(data.gallery) ? data.gallery.slice(0, GALLERY_MAX) : [];
+  renderSectors(); renderSectorForm(); renderGallery();
+  setLogo(data.logo || '');
+  if (data.photo) setPhoto(data.photo, () => showErrors(['La photo de la fiche est illisible.']));
+  else clearPhoto();
+  showErrors([]);
+  refresh();
+}
+
+/* ---------- Aperçu ---------- */
+function placeholder(d) {
+  const t = d.theme, r = ASPECT[d.layout], w = 400, h = Math.round(w / r);
+  return 'data:image/svg+xml,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${d.accent}"/><stop offset="1" stop-color="${t.surface}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/><text x="${w / 2}" y="${h / 2 + 34}" text-anchor="middle" font-size="96">${d.s.icon}</text></svg>`);
+}
+let timer;
+function refresh() {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    const d = collect();
+    $('urlHint').textContent = d.url && !d.demo ? `Adresse de la carte : ${d.url} (les majuscules comptent)` : '';
+    $('previewTitle').textContent = d.demo ? `Aperçu avec un exemple fictif : ${d.s.label}, style ${d.theme.label}` : `Aperçu · style ${d.theme.label}`;
+    const src = photo.img ? exportPhoto(ASPECT[d.layout] > 1 ? 900 : 500, .8) : d.demo ? placeholder(d) : '';
+    // Dans l'aperçu : liens inertes, et pas d'animation d'apparition à chaque frappe.
+    $('preview').srcdoc = buildHtml(d, src, state.logo, state.gallery)
+      .replace('</head>', '<style>a{pointer-events:none}html{color-scheme:light dark}.rise{animation:none!important}</style></head>');
+  }, 140);
+}
+
+/* ---------- Fichiers et téléchargement ---------- */
+function showErrors(list) {
+  $('errors').innerHTML = list.length ? '<ul>' + list.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
+}
+const bytesFromDataUrl = url => Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0));
+function buildFiles(d) {
+  const enc = new TextEncoder();
+  let contactPhoto = null;
+  if ($('vcardPhoto').checked && (state.logoContact || photo.img)) {
+    contactPhoto = { type: 'JPEG', data: state.logoContact || exportPhoto(256, .8, true).split(',')[1] };
+  }
+  const galleryNames = state.gallery.map((_, i) => `galerie-${i + 1}.jpg`);
+  const files = [
+    { name: 'index.html', data: enc.encode(buildHtml(d, photo.img ? 'photo.jpg' : '', state.logo ? 'logo.png' : '', galleryNames)) },
+    { name: 'contact.vcf', data: enc.encode(buildVcard(d, contactPhoto)) },
+  ];
+  if (photo.img) files.push({ name: 'photo.jpg', data: bytesFromDataUrl(exportPhoto(ASPECT[d.layout] > 1 ? 1100 : 640, .82)) });
+  if (state.logo) files.push({ name: 'logo.png', data: bytesFromDataUrl(state.logo) });
+  state.gallery.forEach((src, i) => files.push({ name: galleryNames[i], data: bytesFromDataUrl(src) }));
+  return files;
+}
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+function showNext(d, title, published) {
+  $('nextTitle').textContent = title;
+  $('nextZipStep').hidden = $('nextHost').hidden = published;
+  $('finalUrl').value = d.url;
+  $('next').classList.add('on');
+  $('next').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+$('download').addEventListener('click', () => {
+  const d = collect(), errors = validate(d);
+  showErrors(errors);
+  if (errors.length) { $('next').classList.remove('on'); return; }
+  const zipName = `${d.slug || d.fileName}.zip`;
+  saveBlob(makeZip(buildFiles(d)), zipName);
+  $('pubLog').textContent = '';
+  $('nextZip').textContent = zipName;
+  $('nextHost').innerHTML = /github\.io/i.test(d.url)
+    ? `Crée le dépôt GitHub <code>${esc(d.slug)}</code>, déposes-y les fichiers, puis active Pages (Settings, Pages, branche main).`
+    : 'Mets les fichiers en ligne chez ton hébergeur.';
+  showNext(d, 'ZIP téléchargé, il reste 3 étapes', false);
+});
+$('copy').addEventListener('click', async () => {
+  const input = $('finalUrl');
+  try { await navigator.clipboard.writeText(input.value); }
+  catch { input.select(); document.execCommand('copy'); }
+  $('copy').textContent = 'Copié';
+  setTimeout(() => { $('copy').textContent = 'Copier'; }, 1500);
+});
+
+/* ---------- Publication GitHub ---------- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function b64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function ghError(step, r) {
+  if (r.status === 401) return new Error('Jeton GitHub refusé : il est incorrect ou expiré.');
+  if (r.status === 403) return new Error(`${step} : le jeton n'a pas les droits nécessaires (Administration, Contents, Pages).`);
+  if (r.status === 422) return new Error(`${step} : GitHub a refusé la demande (${r.data?.errors?.[0]?.message || r.data?.message || 'nom de dépôt indisponible'}).`);
+  return new Error(`${step} : erreur GitHub ${r.status}${r.data?.message ? ` (${r.data.message})` : ''}.`);
+}
+let publishPollMs = 5000;
+async function publishToGithub(d, token, files, log) {
+  const gh = async (method, path, body) => {
+    const res = await fetch('https://api.github.com' + path, {
+      method,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, data: res.status === 204 ? null : await res.json().catch(() => null) };
+  };
+
+  log('Connexion à GitHub…');
+  const user = await gh('GET', '/user');
+  if (user.status !== 200) throw ghError('Connexion', user);
+  const owner = user.data.login;
+  const expected = `https://${owner}.github.io/${d.slug}/`;
+  if (d.url.toLowerCase() !== expected.toLowerCase()) {
+    throw new Error(`Ce jeton appartient au compte ${owner}, mais la carte doit aller sur ${d.url}. Crée le jeton depuis le bon compte GitHub, ou mets https://${owner}.github.io/ comme hébergement.`);
+  }
+
+  const repoPath = `/repos/${owner}/${d.slug}`;
+  let repo = await gh('GET', repoPath);
+  if (repo.status === 200) {
+    // GitHub trouve le dépôt sans tenir compte des majuscules, mais l'adresse de la page en tient compte.
+    if (repo.data.name !== d.slug) {
+      throw new Error(`Ce dépôt existe sous le nom ${repo.data.name}. Écris exactement ce nom, majuscules comprises, sinon le lien de la carte ne fonctionnera pas.`);
+    }
+    if (!confirm(`Le dépôt ${owner}/${d.slug} existe déjà. Remplacer sa carte ?`)) return null;
+  } else if (repo.status === 404) {
+    log('Création du dépôt…');
+    repo = await gh('POST', '/user/repos', { name: d.slug, description: `Carte digitale de ${d.org || d.person}`, auto_init: true });
+    if (repo.status !== 201) throw ghError('Création du dépôt', repo);
+  } else {
+    throw ghError('Lecture du dépôt', repo);
+  }
+  const branch = repo.data.default_branch;
+
+  let commit = '';
+  for (const f of files) {
+    log(`Envoi de ${f.name}…`);
+    const path = `${repoPath}/contents/${f.name}`;
+    let put;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      if (attempt) await sleep(1500);
+      const current = await gh('GET', `${path}?ref=${encodeURIComponent(branch)}`);
+      const sha = current.status === 200 ? current.data.sha : undefined;
+      put = await gh('PUT', path, { message: `Carte ${d.org || d.person} : ${f.name}`, branch, content: b64(f.data), ...(sha ? { sha } : {}) });
+      if (put.status !== 404 && put.status !== 409) break;
+    }
+    if (put.status !== 200 && put.status !== 201) throw ghError(`Envoi de ${f.name}`, put);
+    commit = put.data.commit?.sha || commit;
+  }
+
+  log('Activation de GitHub Pages…');
+  const pages = await gh('POST', `${repoPath}/pages`, { source: { branch, path: '/' } });
+  if (pages.status !== 201 && pages.status !== 409) throw ghError('Activation de Pages', pages);
+
+  log("Mise en ligne en cours, ça prend en général moins d'une minute…");
+  for (let i = 0; i < 24; i++) {
+    await sleep(publishPollMs);
+    const build = await gh('GET', `${repoPath}/pages/builds/latest`);
+    if (build.status === 200 && build.data.commit === commit) {
+      if (build.data.status === 'built') return { live: true };
+      if (build.data.status === 'errored') throw new Error("GitHub Pages n'a pas pu construire la page.");
+    }
+  }
+  return { live: false };
+}
+$('publish').addEventListener('click', async () => {
+  const d = collect(), token = $('token').value.trim(), errors = validate(d);
+  if (!token) errors.push('Colle ton jeton GitHub pour publier.');
+  if (!d.url) errors.push("Indique l'adresse de ton hébergement.");
+  if (d.slug && !/^[A-Za-z0-9._-]+$/.test(d.slug)) errors.push('Le nom du dossier ne peut contenir que des lettres, chiffres, points, tirets et tirets bas.');
+  showErrors(errors);
+  $('next').classList.remove('on');
+  if (errors.length) return;
+
+  const log = t => { $('pubLog').textContent = t; };
+  $('publish').disabled = $('download').disabled = true;
+  try {
+    const res = await publishToGithub(d, token, buildFiles(d), log);
+    log('');
+    if (res) showNext(d, res.live ? 'Carte en ligne, il reste à écrire le tag' : "Carte envoyée, en ligne d'ici quelques minutes", true);
+  } catch (e) {
+    log('');
+    showErrors([e instanceof TypeError ? 'Impossible de joindre GitHub. Vérifie ta connexion.' : e.message]);
+  } finally {
+    $('publish').disabled = $('download').disabled = false;
+  }
+});
+
+/* ---------- Démarrage ---------- */
+const BASE_KEY = 'cartes-metiers-hebergement', TOKEN_KEY = 'cartes-metiers-jeton';
+const DEFAULT_BASE = 'https://cartedigitale.github.io/';
+try { state.values.base = localStorage.getItem(BASE_KEY) ?? DEFAULT_BASE; } catch { state.values.base = DEFAULT_BASE; }
+$('base').value = state.values.base;
+// Le jeton n'est gardé que si on le demande : sur file://, le stockage peut être partagé avec d'autres fichiers locaux.
+try {
+  const saved = localStorage.getItem(TOKEN_KEY);
+  if (saved) { $('token').value = saved; $('keepToken').checked = true; }
+} catch {}
+function syncToken() {
+  try {
+    if ($('keepToken').checked) localStorage.setItem(TOKEN_KEY, $('token').value.trim());
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {}
+}
+$('token').addEventListener('input', syncToken);
+$('keepToken').addEventListener('change', syncToken);
+
+// Polices des styles, pour que les vignettes montrent la vraie typographie (sans connexion : police par défaut).
+const fontLink = document.createElement('link');
+fontLink.rel = 'stylesheet';
+fontLink.href = 'https://fonts.googleapis.com/css2?' + fontsQuery(Object.values(THEMES).map(t => `${t.display}:wght@${t.w}`)) + '&display=swap';
+document.head.append(fontLink);
+
+renderSectors();
+renderSectorForm();
+renderGallery();
+refresh();
+</script>
+</body>
+</html>
