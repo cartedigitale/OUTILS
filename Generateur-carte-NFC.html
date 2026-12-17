@@ -78,7 +78,20 @@
   @media (max-width: 920px) {
     .page { grid-template-columns: minmax(0, 1fr); }
     aside { position: static; order: 3; }
+    /* Téléphone : bouton flottant pour voir la carte en plein écran */
+    .page { padding-bottom: 96px; }
+    body .peek { display: block; }
+    body.peeking { overflow: hidden; }
+    body.peeking aside { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); background: var(--bg); }
+    body.peeking .phone { flex: 1; display: flex; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+    body.peeking #preview { flex: 1; height: auto; min-height: 0; border-radius: 20px; }
   }
+  .peek {
+    display: none; position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 50; translate: -50% 0;
+    padding: 14px 26px; border: 0; border-radius: 99px; background: #fff; color: #080808; font-weight: 700; font-size: 15px; white-space: nowrap;
+    box-shadow: 0 12px 32px rgba(0,0,0,.6);
+  }
+  .peek:hover { background: #e4e4e7; }
   @media (max-width: 520px) {
     .row, .row.zip { grid-template-columns: minmax(0, 1fr); }
     .crop { grid-template-columns: minmax(0, 1fr); justify-items: center; }
@@ -204,6 +217,7 @@
     <div class="phone"><iframe id="preview" sandbox title="Aperçu de la carte"></iframe></div>
   </aside>
 </div>
+<button type="button" class="peek" id="peek" aria-pressed="false">Voir l'aperçu</button>
 
 <script>
 /* ---------- Utilitaires ---------- */
@@ -972,6 +986,13 @@ $('reset').addEventListener('click', () => {
 });
 
 refresh();
+
+// Téléphone : afficher la carte en plein écran, puis revenir au formulaire.
+document.getElementById('peek').addEventListener('click', e => {
+  const on = document.body.classList.toggle('peeking');
+  e.currentTarget.textContent = on ? 'Revenir au formulaire' : "Voir l'aperçu";
+  e.currentTarget.setAttribute('aria-pressed', on);
+});
 </script>
 </body>
 </html>
